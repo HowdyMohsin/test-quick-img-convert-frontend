@@ -16,6 +16,16 @@ html, body { overflow-x: hidden; }
 body { @apply bg-surface text-ink antialiased; font-family: var(--font-inter), system-ui, sans-serif; }
 /* Raleway — the auth card design font (login / forgot / reset pages only). */
 .font-raleway { font-family: var(--font-raleway), system-ui, sans-serif; }
+/* Plus Jakarta Sans — the pair tool design font (/convert/[pair] only). */
+.font-jakarta { font-family: var(--font-jakarta), 'Plus Jakarta Sans', system-ui, sans-serif; }
+/* Pair tool range sliders (reference design: 8px track, 24px primary
+   thumb with a white ring). Used by the pair settings card only. */
+.pair-range { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 4px; background: #e5e7eb; outline: none; cursor: pointer; }
+.pair-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #4f46e5; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: transform 0.1s; }
+.pair-range::-webkit-slider-thumb:hover { transform: scale(1.1); }
+.pair-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #4f46e5; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.pair-range::-moz-range-track { height: 8px; border-radius: 4px; background: #e5e7eb; }
+.pair-range:disabled { opacity: 0.4; cursor: not-allowed; }
 ::selection { background: #4F46E5; color: #fff; }
 /* Custom scrollbar (site-wide, our own style — no arrow buttons anywhere).
    Thin, rounded indigo thumb on a subtle track; the same look applies to

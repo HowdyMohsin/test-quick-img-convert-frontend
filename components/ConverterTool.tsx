@@ -3,8 +3,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, fetchFeatures, formatBytes, friendlyErrorMessage, getCsrf, notifyMeChanged, toArray, truncateMiddle, type PlanFeatures } from '@/lib/api';
 import type { FormatInfo, Catalog } from '@/lib/catalog';
 import { pairDescription } from '@/lib/pair-copy';
-import { Button, Card, CompareSlider, EmptyState, FileThumb, Modal, Progress, Switch, Toast, Tooltip } from './ui';
-import { Check, Download, Eye, LayoutGrid, List, Lock, PenLine, Pencil, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
+import { Button, CompareSlider, EmptyState, Modal, Progress, Switch, Toast, Tooltip } from './ui';
+import { Check, Download, Eye, File as FileIcon, FileText, Image as ImageIcon, LayoutGrid, List, Lock, Music, PenLine, Pencil, RefreshCw, SlidersHorizontal, Trash2, Upload, Video, X } from 'lucide-react';
 import { AdFrame, MobileAnchorAd } from './AdFrame';
 import { HeroPicker, HOME_UPLOAD_HANDOFF_KEY, type HomeUploadHandoff, type HomeUploadHandoffPayload } from './HeroPicker';
 
@@ -762,7 +762,6 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     } catch { setToast('Could not load the sample file.'); }
   };
 
-  const totalOut = files.filter((f) => f.status === 'done').reduce((a, f) => a + (f.outSize || 0), 0);
   const doneFiles = files.filter((f) => f.status === 'done').length;
   const failedFiles = files.filter((f) => f.status === 'error').length;
   const waitingFiles = files.filter((f) => f.status === 'waiting').length;
@@ -826,31 +825,29 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     parts.push(f.compressEnabled === false ? 'Compression: off' : `Compression: ${f.compress * 10}%`);
     return parts.join(' · ');
   };
+  // Converted-row actions in the reference's labelled-button look,
+  // in the reference's order (View, Download, Re-convert, Rename,
+  // Trash) with our Edit + Compare in the middle. Re-convert runs the
+  // row through the real pipeline again (see reconvertFile).
   const convertedActions = (f: ToolFile) => (<>
-    <button onClick={() => openRename(f)} aria-label={`Rename ${outputName(f)}`} title="Rename"
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><PenLine className="h-5 w-5" /></button>
     {isImagePair && (f.file || f.uploadId) && (
-      <button onClick={() => openInEditor(f)} aria-label="Edit in image editor" title={editorAllowed ? 'Edit in image editor' : 'Image editor — Basic and Pro only'}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{editorAllowed ? <Pencil className="h-5 w-5" /> : <Lock className="h-5 w-5" />}</button>
-    )}
-    {isImagePair && (f.file || f.uploadId) && (
-      <button onClick={() => openPreview(f)} aria-label={`Preview ${displayName(f)}`} title="Preview"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Eye className="h-5 w-5" /></button>
-    )}
-    {isImagePair && features?.compare && canCompare(f) && (
-      <button onClick={() => (compareFile?.id === f.id ? closeCompare() : openCompare(f))} aria-label={`Compare original and converted ${outputName(f)}`} aria-pressed={compareFile?.id === f.id} title="Compare original and converted"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><SlidersHorizontal className="h-5 w-5" /></button>
-    )}
-    {isImagePair && !features?.compare && (
-      <button onClick={() => setPaywallFeature('Before/After compare')} aria-label="Compare original and converted — Basic and Pro only" title="Compare — Basic and Pro only"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Lock className="h-5 w-5" /></button>
+      <button onClick={() => openPreview(f)} aria-label={`Preview ${displayName(f)}`} title="Preview" className={PAIR_ACTION}><Eye className="h-4 w-4" aria-hidden /> View</button>
     )}
     {f.downloadUrl && (
-      <a href={f.downloadUrl} download={outputName(f)} aria-label={`Download ${outputName(f)}`} title="Download"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Download className="h-5 w-5" /></a>
+      <a href={f.downloadUrl} download={outputName(f)} aria-label={`Download ${outputName(f)}`} title="Download" className={PAIR_ACTION_GREEN}><Download className="h-4 w-4" aria-hidden /> Download</a>
     )}
-    <button onClick={() => removeFile(f.id)} aria-label={`Delete ${outputName(f)}`} title="Delete"
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-red-600 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Trash2 className="h-5 w-5" /></button>
+    <button onClick={() => reconvertFile(f)} aria-label={`Re-convert ${outputName(f)}`} title="Re-convert" className={PAIR_ACTION_WARN}><RefreshCw className="h-4 w-4" aria-hidden /> Re-convert</button>
+    <button onClick={() => openRename(f)} aria-label={`Rename ${outputName(f)}`} title="Rename" className={PAIR_ACTION}><PenLine className="h-4 w-4" aria-hidden /> Rename</button>
+    {isImagePair && (f.file || f.uploadId) && (
+      <button onClick={() => openInEditor(f)} aria-label="Edit in image editor" title={editorAllowed ? 'Edit in image editor' : 'Image editor — Basic and Pro only'} className={PAIR_ACTION}>{editorAllowed ? <Pencil className="h-4 w-4" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />} Edit</button>
+    )}
+    {isImagePair && features?.compare && canCompare(f) && (
+      <button onClick={() => (compareFile?.id === f.id ? closeCompare() : openCompare(f))} aria-label={`Compare original and converted ${outputName(f)}`} aria-pressed={compareFile?.id === f.id} title="Compare original and converted" className={`${PAIR_ACTION} ${compareFile?.id === f.id ? 'border-primary bg-[#eef2ff] text-primary' : ''}`}><SlidersHorizontal className="h-4 w-4" aria-hidden /> Compare</button>
+    )}
+    {isImagePair && !features?.compare && (
+      <button onClick={() => setPaywallFeature('Before/After compare')} aria-label="Compare original and converted — Basic and Pro only" title="Compare — Basic and Pro only" className={PAIR_ACTION}><Lock className="h-4 w-4" aria-hidden /> Compare</button>
+    )}
+    <button onClick={() => removeFile(f.id)} aria-label={`Delete ${outputName(f)}`} title="Delete" className={PAIR_ACTION_DELETE}><Trash2 className="h-4 w-4" aria-hidden /> Trash</button>
   </>);
 
   // The expanded compare slider under a converted row — list and grid
@@ -860,40 +857,259 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     return <div className="mt-3"><CompareSlider beforeLabel={`${from.label} original`} afterLabel={`${to.label} result`} beforeSrc={compareBeforeUrl} afterSrc={f.downloadUrl} /></div>;
   };
 
+  // --- pair design helpers --------------------------------------------------
+  // Labelled action-button classes in the reference design's file-item
+  // look (View / Rename / Trash / Convert / Download / Re-convert).
+  // The shared icon-only buttons stay on the home page.
+  const PAIR_ACTION = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-primary hover:bg-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_PRIMARY = 'inline-flex items-center gap-1.5 rounded-[10px] border border-primary bg-primary px-3 py-2 text-[13px] font-semibold text-white transition-all hover:bg-primaryDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_GREEN = 'inline-flex items-center gap-1.5 rounded-[10px] border border-success bg-success px-3 py-2 text-[13px] font-semibold text-white transition-all hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_WARN = 'inline-flex items-center gap-1.5 rounded-[10px] border border-warn bg-surface px-3 py-2 text-[13px] font-semibold text-warn transition-all hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-danger hover:bg-red-50 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  // Section-header buttons (design: Convert All / Delete All).
+  const PAIR_HEADER_CONVERT = 'inline-flex items-center gap-1.5 rounded-[10px] border border-[#eef2ff] bg-[#eef2ff] px-3 py-1.5 text-[13px] font-semibold text-primary transition-all hover:border-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_HEADER_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-red-200 bg-red-50 px-3 py-1.5 text-[13px] font-semibold text-danger transition-all hover:border-danger hover:bg-danger hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+
+  // 56px thumb in the design's file-item look. The shared FileThumb is
+  // 48px and used by the home page too — the pair page must not change it.
+  const PairThumb = ({ kind, label, done }: { kind: 'image' | 'audio' | 'video' | 'pdf' | 'file'; label: string; done?: boolean }) => {
+    const Icon = { image: ImageIcon, audio: Music, video: Video, pdf: FileText, file: FileIcon }[kind];
+    return <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${done ? 'bg-green-50 text-success' : 'bg-[#eef2ff] text-primary'}`} aria-hidden title={label}><Icon className="h-7 w-7" /></div>;
+  };
+
+  // Per-file Convert (the design shows a Convert button on every
+  // uploaded row): run this one file through the real pipeline. A
+  // previous cancel leaves abortRef set — clear it first, or convertOne
+  // would return immediately (the old Retry button had this latent bug).
+  const convertSingle = (f: ToolFile) => {
+    if (f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting') return;
+    delete abortRef.current[f.id];
+    updateFile(f.id, { status: 'ready', progress: 0, error: undefined, hint: undefined });
+    void convertOne({ ...f, status: 'ready' }, `batch-${Date.now().toString(36)}`);
+  };
+
+  // Re-convert a finished row with the current settings, through the
+  // real pipeline (the original upload is reused — no re-upload). The
+  // row moves back to the pending list while it converts, then returns
+  // to Converted Files newest-first. If the original upload is gone
+  // (no local file, no upload id), say so plainly instead of faking it.
+  const reconvertFile = (f: ToolFile) => {
+    if (!f.file && !f.uploadId) { setToast('This file is no longer available — please upload it again.'); return; }
+    if (f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting') return;
+    delete abortRef.current[f.id];
+    setDoneCount((c) => Math.max(0, c - 1));
+    updateFile(f.id, { status: 'ready', progress: 0, error: undefined, hint: undefined, downloadUrl: undefined, outSize: undefined, outName: undefined, outWidth: undefined, outHeight: undefined, outQuality: undefined, doneAt: undefined, jobId: undefined });
+    void convertOne({ ...f, status: 'ready' }, `batch-${Date.now().toString(36)}`);
+  };
+
+  // Delete All for the uploaded list: cancel anything in flight first,
+  // then drop every pending row. Finished files stay — their own
+  // Delete All lives in the converted section.
+  const deleteAllPending = () => {
+    files.forEach((f) => {
+      if (f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting') {
+        abortRef.current[f.id] = true;
+        try { xhrRef.current[f.id]?.abort(); } catch { /* ignore */ }
+        clearWakingTimer(f.id);
+      }
+    });
+    if (compareFile && compareFile.status !== 'done') {
+      if (compareBeforeUrl && compareBeforeUrl.startsWith('blob:')) URL.revokeObjectURL(compareBeforeUrl);
+      setCompareBeforeUrl(null);
+      setCompareFile(null);
+    }
+    const hadDone = files.some((f) => f.status === 'done');
+    setFiles((fs) => fs.filter((f) => f.status === 'done'));
+    setRunning(false);
+    if (!hadDone) clearHandoff();
+    setToast('Uploaded files removed.');
+  };
+
+  // "Why convert to {To}?" — bullets from the catalog where available
+  // (the target's own description + uses), plus two always-true lines
+  // about the tool itself. Never an invented technical claim.
+  const infoBullets: string[] = [];
+  if (to.description) infoBullets.push(to.description);
+  if (to.uses) infoBullets.push(`Commonly used for: ${to.uses}.`);
+  infoBullets.push('No software to install — convert right in your browser.');
+  infoBullets.push('Your files are automatically deleted after 24 hours.');
+
+  // --- settings card (right column) ---------------------------------------
+  // The same controls as before, restyled to the reference design:
+  // slider header rows with value badges, toggle rows with a short
+  // description, dividers between groups. Every setting is still
+  // plan-gated exactly as before (locked rows + paywall modal), and the
+  // card only renders while files are staged — its values come from
+  // the first pending file, so showing it with no files would silently
+  // drop any change on the next upload.
+  // The settings card is a DIRECT grid item (see the tail below): it
+  // carries its own sticky positioning, so its travel is the left
+  // column's height minus its own height. self-start keeps it at its
+  // content height — a stretched grid item has no room to stick.
+  const settingsCard = (
+    <div className="self-start overflow-hidden rounded-[20px] border border-line bg-surface shadow-md lg:sticky lg:top-[88px] lg:col-start-2">
+      <div className="flex items-center justify-between border-b border-line bg-gray-50 px-6 py-5">
+        <h3 className="text-[15px] font-bold text-ink">Conversion Settings</h3>
+        <span className="text-xs font-semibold text-muted">Applies to all</span>
+      </div>
+      <div className="flex flex-col gap-6 p-6">
+        {from.category === 'Images' && (<>
+          {isLossyTarget && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold text-ink" htmlFor="pair-quality">Image Quality</label>
+                <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.quality ?? 85}%</span>
+              </div>
+              <input id="pair-quality" type="range" min={10} max={100} value={firstPending?.quality ?? 85} onChange={(e) => setAll({ quality: Number(e.target.value) })} className="pair-range" aria-label="Output quality" />
+            </div>
+          )}
+          {isPngTarget && (<>
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold text-ink" htmlFor="pair-compress">Compress level</label>
+                <span className="flex items-center gap-2">
+                  <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{(firstPending?.compressEnabled ?? true) ? (firstPending?.compress ?? 6) : 'off'}</span>
+                  {features?.compress_toggle && <Switch checked={firstPending?.compressEnabled ?? true} onChange={(v) => setAll({ compressEnabled: v })} label="Compression on or off" />}
+                </span>
+              </div>
+              <input id="pair-compress" type="range" min={0} max={9} value={firstPending?.compress ?? 6} disabled={!(firstPending?.compressEnabled ?? true)} onChange={(e) => setAll({ compress: Number(e.target.value) })} className="pair-range" aria-label="PNG compression" />
+              <span className="text-xs text-muted">{(firstPending?.compressEnabled ?? true) ? 'Lossless PNG compression, 0–9. Higher means a smaller file with no loss of image quality.' : 'Compression is off — the file is saved with no compression.'}</span>
+            </div>
+            {!features?.compress_toggle && lockedFeatureRow('Compression on/off', 'Compress toggle')}
+          </>)}
+          {!isLossyTarget && !isPngTarget && (
+            <p className="text-sm text-muted">Default settings are used for this conversion. Quality and compression controls appear for JPG, WebP, AVIF and PNG targets.</p>
+          )}
+          <div className="h-px bg-line" />
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <strong className="text-sm font-semibold text-ink">Strip metadata</strong>
+                <span className="text-xs text-muted">Remove GPS location and camera info</span>
+              </div>
+              <Switch checked={firstPending?.stripMeta ?? true} onChange={(v) => setAll({ stripMeta: v })} label="Strip metadata (including GPS location)" />
+            </div>
+            {features?.gps_remover ? (
+              (firstPending?.stripMeta ?? true)
+                ? <p className="text-xs text-muted">Remove GPS location — already removed, because “Strip metadata” above is on. Turn that off to remove GPS only and keep the rest of the metadata.</p>
+                : <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1">
+                    <strong className="text-sm font-semibold text-ink">Remove GPS location</strong>
+                    <span className="text-xs text-muted">GPS tags only — other metadata (camera, date) is kept.</span>
+                  </div>
+                  <Switch checked={firstPending?.stripGps ?? false} onChange={(v) => setAll({ stripGps: v })} label="Remove GPS location" />
+                </div>
+            ) : lockedFeatureRow('Remove GPS location only', 'Remove GPS location')}
+            {features?.ai_data_remover ? (
+              (firstPending?.stripMeta ?? true)
+                ? <p className="text-xs text-muted">Remove AI data — already removed, because “Strip metadata” above is on. Turn that off to remove AI data only and keep the rest of the metadata.</p>
+                : <div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col gap-1">
+                      <strong className="text-sm font-semibold text-ink">Remove AI data</strong>
+                      <span className="text-xs text-muted">Strip AI generation metadata</span>
+                    </div>
+                    <Switch checked={firstPending?.stripAiData ?? false} onChange={(v) => setAll({ stripAiData: v })} label="Remove AI data" />
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted">Removes the AI credit and metadata from the file. Invisible pixel watermarks (like Google SynthID) cannot be removed.</p>
+                </div>
+            ) : lockedFeatureRow('Remove AI data', 'AI data remover')}
+          </div>
+          {isLossyTarget && (<>
+            <div className="h-px bg-line" />
+            {features?.target_size ? (
+              <label className="block text-sm font-semibold text-ink">Target file size (KB)
+                <input type="text" inputMode="numeric" value={firstPending?.targetSizeKb ?? ''} placeholder="e.g. 100" onChange={(e) => setAll({ targetSizeKb: e.target.value })} className="mt-2 min-h-[44px] w-full rounded-[10px] border border-line px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Target file size in kilobytes" />
+                <span className="mt-1.5 block text-xs font-normal text-muted">The converter lowers quality automatically until the file fits — never below quality 10. The real resulting size is always shown.</span>
+                {targetSizeError(firstPending?.targetSizeKb) && <span role="alert" className="mt-1 block text-xs font-semibold text-danger">{targetSizeError(firstPending?.targetSizeKb)}</span>}
+              </label>
+            ) : lockedFeatureRow('Target file size', 'Target file size')}
+          </>)}
+        </>)}
+        {from.category === 'Audio' && (<>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">Bitrate
+            <select value={firstPending?.bitrate ?? '192'} onChange={(e) => setAll({ bitrate: e.target.value })} className="min-h-[40px] rounded-[10px] border border-line bg-surface px-2 text-sm font-normal">
+              {['96', '128', '192', '256', '320'].map((b) => <option key={b} value={b}>{b} kbps</option>)}
+            </select>
+          </label>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">Channels
+            <select value={firstPending?.channels ?? 'Stereo'} onChange={(e) => setAll({ channels: e.target.value })} className="min-h-[40px] rounded-[10px] border border-line bg-surface px-2 text-sm font-normal">
+              <option>Stereo</option><option>Mono</option>
+            </select>
+          </label>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">Sample rate
+            <select value={firstPending?.sampleRate ?? '44100'} onChange={(e) => setAll({ sampleRate: e.target.value })} className="min-h-[40px] rounded-[10px] border border-line bg-surface px-2 text-sm font-normal">
+              {['22050', '44100', '48000'].map((s) => <option key={s} value={s}>{s} Hz</option>)}
+            </select>
+          </label>
+        </>)}
+        {from.category === 'Video' && (<>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">Codec
+            <select value={firstPending?.codec ?? 'H.264'} onChange={(e) => setAll({ codec: e.target.value })} className="min-h-[40px] rounded-[10px] border border-line bg-surface px-2 text-sm font-normal">
+              <option>H.264</option><option>VP9</option>
+            </select>
+          </label>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-semibold text-ink" htmlFor="pair-crf">CRF (quality)</label>
+              <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.crf ?? 23}</span>
+            </div>
+            <input id="pair-crf" type="range" min={18} max={32} value={firstPending?.crf ?? 23} onChange={(e) => setAll({ crf: Number(e.target.value) })} className="pair-range" aria-label="CRF quality" />
+          </div>
+          <label className="flex items-center justify-between gap-4 text-sm font-semibold text-ink">Resolution
+            <select value={firstPending?.resolution ?? 'Original'} onChange={(e) => setAll({ resolution: e.target.value })} className="min-h-[40px] rounded-[10px] border border-line bg-surface px-2 text-sm font-normal">
+              {['Original', '1080p', '720p', '480p'].map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </label>
+        </>)}
+        {from.category !== 'Images' && from.category !== 'Audio' && from.category !== 'Video' && (
+          <p className="text-sm text-muted">Default settings are used for this conversion. Quality options appear for image, audio, and video files.</p>
+        )}
+        <div className="h-px bg-line" />
+        {features?.batch_rename ? (
+          <label className="block text-sm font-semibold text-ink">Bulk Rename Pattern
+            <input type="text" value={firstPending?.renamePattern ?? ''} placeholder="e.g. photo-{n}" onChange={(e) => setAll({ renamePattern: e.target.value })} className="mt-2 min-h-[44px] w-full rounded-[10px] border border-line px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Batch rename pattern" />
+            <span className="mt-1.5 block text-xs font-normal text-muted">Use {'{n}'} for the file number (photo-001, photo-002), {'{date}'} for today’s date (YYYYMMDD) and {'{name}'} for the original name. Empty = names unchanged.</span>
+            {patternErr && <span role="alert" className="mt-1 block text-xs font-semibold text-danger">{patternErr}</span>}
+            {!patternErr && (firstPending?.renamePattern ?? '').trim() && readyFiles.length > 0 && (
+              <span className="mt-1 block text-xs font-normal text-muted">Output names: {readyFiles.slice(0, 2).map((rf, i) => previewPatternName(firstPending?.renamePattern ?? '', i, readyFiles.length, rf)).join(', ')}{readyFiles.length > 2 ? ', …' : ''}</span>
+            )}
+          </label>
+        ) : lockedFeatureRow('Batch rename pattern', 'Batch rename')}
+      </div>
+    </div>
+  );
+
   if (disabledPair) {
     return (
-      <div className="w-full">
-        <Card className="overflow-hidden">
-          <div className="px-5 pb-5 pt-6 sm:px-6">
-            <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{from.label} to {to.label} Converter</h1>
-            <p className="mt-2 text-sm text-muted">{pairDescription(from, to)}</p>
-          </div>
-        </Card>
-        <div className="mt-4"><EmptyState title="This converter is temporarily unavailable" body={`The ${from.label} to ${to.label} converter is paused right now. Try one of the working alternatives below — your files are never affected.`} /></div>
+      <div className="font-jakarta w-full">
+        <h1 className="text-[32px] font-extrabold leading-tight tracking-[-0.03em] text-ink">{from.label} to {to.label} Converter</h1>
+        <p className="mt-3 max-w-[800px] text-[15px] text-muted">{pairDescription(from, to)}</p>
+        <div className="mt-6"><EmptyState title="This converter is temporarily unavailable" body={`The ${from.label} to ${to.label} converter is paused right now. Try one of the working alternatives below — your files are never affected.`} /></div>
       </div>
     );
   }
 
-  return <div className="w-full">
-    {/* Single centered column: one big tool card (title + converter bar
-        + drop zone + files + controls + actions). No right sidebar —
-        the converter switcher is a horizontal bar at the top of the
-        card, and the ad and the small upload box live below the tool. */}
-    <Card className="overflow-hidden">
-      {/* The title/description keep the card padding; the "Change
-          converter" card below spans the tool card's full inner width
-          (1246px = the 1248px content width minus this card's own 1px
-          borders) so the pair tool matches the home tool's 1248px card
-          instead of sitting 25px inset on each side. */}
-      <div className="pb-5 pt-6">
-        <h1 className="px-5 text-2xl font-extrabold tracking-tight text-ink sm:px-6 sm:text-3xl">{from.label} to {to.label} Converter</h1>
-        <p className="mt-2 px-5 text-sm text-muted sm:px-6">{pairDescription(from, to)}</p>
-        <div className="mt-5">
-          <p className="mb-2 px-5 text-xs font-bold uppercase tracking-wide text-muted sm:px-6">Change converter</p>
+  return <div className="font-jakarta w-full">
+    {/* Page header — out of the card now, like the reference design:
+        H1 + description above the two-column tool grid. */}
+    <h1 className="text-[32px] font-extrabold leading-tight tracking-[-0.03em] text-ink">{from.label} to {to.label} Converter</h1>
+    <p className="mt-3 max-w-[800px] text-[15px] text-muted">{pairDescription(from, to)}</p>
+
+    {/* Two-column tool grid (reference: 1fr + 380px, 32px column gap;
+        single column at ≤1024px). The settings card is a direct grid
+        item in column 2 (sticky, top 88px); the info card is the
+        second row of column 2, static. The left column holds the
+        converter bar, the upload area, and both file lists. */}
+    <div className="mt-8 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex min-w-0 flex-col gap-6">
+        {/* Converter bar — "Change converter" (From / static arrow /
+            To / Go to converter) in its own card above the upload area. */}
+        <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm">
+          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted">Change converter</p>
           <HeroPicker catalog={catalog} layout="bar" initialFrom={from.slug} initialTo={to.slug} lockedFrom={files.length > 0} />
         </div>
-      </div>
-      <div className="border-t border-line">
+        {/* Upload area — the reference's dashed card (always visible). */}
         <div
           role="button" tabIndex={0} aria-label={`Drop ${from.label} files here, or press Enter to browse`}
           onClick={() => inputRef.current?.click()}
@@ -901,22 +1117,23 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 border-b-2 border-dashed px-4 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${files.length === 0 ? 'py-10 sm:py-14' : 'py-5'} ${dragOver ? 'border-primary bg-indigo-50' : 'border-line bg-gradient-to-b from-indigo-50/60 to-surface hover:border-primary/50'}`}>
-          <span className={`flex items-center justify-center rounded-full bg-primary text-white ${files.length === 0 ? 'h-14 w-14' : 'h-10 w-10'}`}><Upload className={files.length === 0 ? 'h-7 w-7' : 'h-5 w-5'} aria-hidden /></span>
-          <p className="text-base font-extrabold text-ink sm:text-lg">Drop your {from.label} files here</p>
-          <p className="text-sm text-muted">or <span className="font-semibold text-primary underline">browse your files</span> — {from.label} to {to.label} in seconds</p>
-          <p className="text-xs text-muted">Accepted: {acceptExts}</p>
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed px-4 py-12 text-center shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dragOver ? 'border-primary bg-[#eef2ff]' : 'border-line bg-surface hover:border-primary/60 hover:bg-[#eef2ff]/50'}`}>
+          <span className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-gray-50 text-primary shadow-sm"><Upload className="h-6 w-6" aria-hidden /></span>
+          <p className="text-lg font-bold tracking-[-0.01em] text-ink">Drop your {from.label} files here</p>
+          <p className="text-sm text-muted">or <span className="font-bold text-primary underline">browse your files</span> — {from.label} to {to.label} in seconds</p>
+          {/* Limits pill — the existing dynamic plan-based limits, not
+              the reference's hardcoded text. */}
+          <p className="mt-3 inline-block rounded-full bg-gray-50 px-4 py-1.5 text-xs font-medium text-muted">Accepted: {acceptExts} · Up to {batchLimit} files · Max {from.category === 'Video' ? '500' : from.category === 'Audio' ? '100' : '200'} MB · {remaining} left today</p>
           <input ref={inputRef} type="file" accept={acceptExts} multiple className="hidden" aria-hidden
             onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-muted">
-          <span>Up to {batchLimit} files · {from.category === 'Video' ? '500 MB' : from.category === 'Audio' ? '100 MB' : '200 MB'} each · {remaining} left today</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
+          <span>Files auto-delete after 24 hours</span>
           {files.length === 0 && <Button variant="secondary" onClick={trySample}>Try with a sample file</Button>}
         </div>
-      </div>
 
       {files.length > 0 && (
-        <div className="border-t border-line px-5 py-4 sm:px-6">
+        <div className="flex flex-col gap-4">
           <div className="mb-3 flex flex-wrap items-center gap-2" aria-label="Batch presets">
             <span className="text-xs font-semibold text-muted">Presets:</span>
             {(PRESETS[from.category] || []).map((p) => (
@@ -926,137 +1143,50 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             <Tooltip label="Presets apply the recommended settings to every file. Use the Settings row below to fine-tune them."><span className="flex h-6 w-6 cursor-help items-center justify-center rounded-full bg-soft text-xs font-bold text-muted" tabIndex={0}>?</span></Tooltip>
           </div>
           {pendingFiles.length > 0 && (
-            <div className="mb-4 rounded-card border border-line bg-soft/60 p-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-muted">Settings — applies to all files</p>
-              <div className="mt-3 space-y-3 text-sm">
-                {from.category === 'Images' && (<>
-                  {isLossyTarget && (
-                    <label className="block">Quality: <strong>{firstPending?.quality ?? 85}%</strong>
-                      <input type="range" min={10} max={100} value={firstPending?.quality ?? 85} onChange={(e) => setAll({ quality: Number(e.target.value) })} className="mt-1 w-full" aria-label="Output quality" />
-                    </label>
-                  )}
-                  {isPngTarget && (<>
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p>Compress: <strong>{(firstPending?.compressEnabled ?? true) ? (firstPending?.compress ?? 6) : 'off'}</strong></p>
-                          <input type="range" min={0} max={9} value={firstPending?.compress ?? 6} disabled={!(firstPending?.compressEnabled ?? true)} onChange={(e) => setAll({ compress: Number(e.target.value) })} className="mt-1 w-full disabled:opacity-40" aria-label="PNG compression" />
-                        </div>
-                        {features?.compress_toggle && (
-                          <span className="pt-1"><Switch checked={firstPending?.compressEnabled ?? true} onChange={(v) => setAll({ compressEnabled: v })} label="Compression on or off" /></span>
-                        )}
-                      </div>
-                      <span className="mt-1 block text-xs text-muted">{(firstPending?.compressEnabled ?? true) ? 'Lossless PNG compression, 0–9. Higher means a smaller file with no loss of image quality.' : 'Compression is off — the file is saved with no compression.'}</span>
-                    </div>
-                    {!features?.compress_toggle && lockedFeatureRow('Compression on/off', 'Compress toggle')}
-                  </>)}
-                  {!isLossyTarget && !isPngTarget && (
-                    <p className="text-muted">Default settings are used for this conversion. Quality and compression controls appear for JPG, WebP, AVIF and PNG targets.</p>
-                  )}
-                  <div className="flex items-center gap-3"><Switch checked={firstPending?.stripMeta ?? true} onChange={(v) => setAll({ stripMeta: v })} label="Strip metadata (including GPS location)" /><span>Strip metadata (GPS location removed by default)</span></div>
-                  {features?.gps_remover ? (
-                    (firstPending?.stripMeta ?? true)
-                      ? <p className="text-xs text-muted">Remove GPS location — already removed, because “Strip metadata” above is on. Turn that off to remove GPS only and keep the rest of the metadata.</p>
-                      : <div className="flex items-center gap-3"><Switch checked={firstPending?.stripGps ?? false} onChange={(v) => setAll({ stripGps: v })} label="Remove GPS location" /><span>Remove GPS location only — other metadata (camera, date) is kept.</span></div>
-                  ) : lockedFeatureRow('Remove GPS location only', 'Remove GPS location')}
-                  {features?.ai_data_remover ? (
-                    (firstPending?.stripMeta ?? true)
-                      ? <p className="text-xs text-muted">Remove AI data — already removed, because “Strip metadata” above is on. Turn that off to remove AI data only and keep the rest of the metadata.</p>
-                      : <div>
-                        <div className="flex items-center gap-3"><Switch checked={firstPending?.stripAiData ?? false} onChange={(v) => setAll({ stripAiData: v })} label="Remove AI data" /><span>Remove AI data</span></div>
-                        <p className="mt-1 text-xs text-muted">Removes the AI credit and metadata from the file. Invisible pixel watermarks (like Google SynthID) cannot be removed.</p>
-                      </div>
-                  ) : lockedFeatureRow('Remove AI data', 'AI data remover')}
-                  {isLossyTarget && (features?.target_size ? (
-                    <label className="block">Target size (KB)
-                      <input type="text" inputMode="numeric" value={firstPending?.targetSizeKb ?? ''} placeholder="e.g. 100" onChange={(e) => setAll({ targetSizeKb: e.target.value })} className="mt-1 min-h-[44px] w-full max-w-xs rounded-card border border-line px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Target file size in kilobytes" />
-                      <span className="mt-1 block text-xs text-muted">The converter lowers quality automatically until the file fits — never below quality 10. The real resulting size is always shown.</span>
-                      {targetSizeError(firstPending?.targetSizeKb) && <span role="alert" className="mt-1 block text-xs font-semibold text-danger">{targetSizeError(firstPending?.targetSizeKb)}</span>}
-                    </label>
-                  ) : lockedFeatureRow('Target file size', 'Target file size'))}
-                </>)}
-                {from.category === 'Audio' && (<>
-                  <label className="block">Bitrate
-                    <select value={firstPending?.bitrate ?? '192'} onChange={(e) => setAll({ bitrate: e.target.value })} className="ml-2 min-h-[40px] rounded-card border border-line px-2">
-                      {['96', '128', '192', '256', '320'].map((b) => <option key={b}>{b} kbps</option>)}
-                    </select>
-                  </label>
-                  <label className="block">Channels
-                    <select value={firstPending?.channels ?? 'Stereo'} onChange={(e) => setAll({ channels: e.target.value })} className="ml-2 min-h-[40px] rounded-card border border-line px-2">
-                      <option>Stereo</option><option>Mono</option>
-                    </select>
-                  </label>
-                  <label className="block">Sample rate
-                    <select value={firstPending?.sampleRate ?? '44100'} onChange={(e) => setAll({ sampleRate: e.target.value })} className="ml-2 min-h-[40px] rounded-card border border-line px-2">
-                      {['22050', '44100', '48000'].map((s) => <option key={s}>{s} Hz</option>)}
-                    </select>
-                  </label>
-                </>)}
-                {from.category === 'Video' && (<>
-                  <label className="block">Codec
-                    <select value={firstPending?.codec ?? 'H.264'} onChange={(e) => setAll({ codec: e.target.value })} className="ml-2 min-h-[40px] rounded-card border border-line px-2">
-                      <option>H.264</option><option>VP9</option>
-                    </select>
-                  </label>
-                  <label className="block">CRF (quality): <strong>{firstPending?.crf ?? 23}</strong>
-                    <input type="range" min={18} max={32} value={firstPending?.crf ?? 23} onChange={(e) => setAll({ crf: Number(e.target.value) })} className="mt-1 w-full" aria-label="CRF quality" />
-                  </label>
-                  <label className="block">Resolution
-                    <select value={firstPending?.resolution ?? 'Original'} onChange={(e) => setAll({ resolution: e.target.value })} className="ml-2 min-h-[40px] rounded-card border border-line px-2">
-                      {['Original', '1080p', '720p', '480p'].map((r) => <option key={r}>{r}</option>)}
-                    </select>
-                  </label>
-                </>)}
-                {from.category !== 'Images' && from.category !== 'Audio' && from.category !== 'Video' && (
-                  <p className="text-muted">Default settings are used for this conversion. Quality options appear for image, audio, and video files.</p>
-                )}
-                {features?.batch_rename ? (
-                  <label className="block">Batch rename pattern
-                    <input type="text" value={firstPending?.renamePattern ?? ''} placeholder="e.g. photo-{n}" onChange={(e) => setAll({ renamePattern: e.target.value })} className="mt-1 min-h-[44px] w-full max-w-md rounded-card border border-line px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Batch rename pattern" />
-                    <span className="mt-1 block text-xs text-muted">Use {'{n}'} for the file number (photo-001, photo-002), {'{date}'} for today’s date (YYYYMMDD) and {'{name}'} for the original name. Empty = names unchanged.</span>
-                    {patternErr && <span role="alert" className="mt-1 block text-xs font-semibold text-danger">{patternErr}</span>}
-                    {!patternErr && (firstPending?.renamePattern ?? '').trim() && readyFiles.length > 0 && (
-                      <span className="mt-1 block text-xs text-muted">Output names: {readyFiles.slice(0, 2).map((rf, i) => previewPatternName(firstPending?.renamePattern ?? '', i, readyFiles.length, rf)).join(', ')}{readyFiles.length > 2 ? ', …' : ''}</span>
-                    )}
-                  </label>
-                ) : lockedFeatureRow('Batch rename pattern', 'Batch rename')}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+              <div className="flex items-center gap-3">
+                <h4 className="text-base font-bold text-ink">Uploaded Files</h4>
+                <span className="rounded-md bg-[#eef2ff] px-2 py-0.5 text-[13px] font-semibold text-primary">{pendingFiles.length} file{pendingFiles.length === 1 ? '' : 's'}</span>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => void convertAll()} disabled={running || readyFiles.length === 0} className={PAIR_HEADER_CONVERT}>
+                  <Check className="h-3.5 w-3.5" aria-hidden /> Convert All
+                </button>
+                <button type="button" onClick={deleteAllPending} className={PAIR_HEADER_DELETE}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete All
+                </button>
               </div>
             </div>
           )}
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {pendingFiles.map((f) => (
-              <li key={f.id} className="rounded-card border border-line bg-surface p-3">
-                <div className="flex items-center gap-3">
-                  <FileThumb kind={thumbKind} label={from.label} />
+              <li key={f.id} className="rounded-[14px] border border-line bg-surface p-5 shadow-sm transition-all hover:border-primary hover:shadow-md">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                  <PairThumb kind={thumbKind} label={from.label} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-ink" title={displayName(f)}>{truncateMiddle(displayName(f))}</p>
-                    <p className="text-xs text-muted">{formatBytes(f.size)} · <span className="rounded bg-soft px-1.5 py-0.5 font-semibold">{f.detected}</span> → {to.label}</p>
+                    <p className="truncate text-base font-semibold text-ink" title={displayName(f)}>{truncateMiddle(displayName(f))}</p>
+                    <p className="mt-1.5 flex items-center gap-2 text-[13px] font-medium text-muted">{formatBytes(f.size)} <span className="text-line">•</span> <span className="rounded bg-soft px-1.5 py-0.5 font-semibold">{f.detected}</span> → {to.label}</p>
                     {(f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting') && <div className="mt-2"><Progress value={f.progress} label={f.status === 'uploading' ? 'Uploading' : f.status === 'waiting' ? 'Waiting for the server' : 'Converting'} /></div>}
                     {f.waking && (f.status === 'uploading' || f.status === 'converting') && <p className="mt-1 text-xs text-muted">Waking up the server — please wait…</p>}
                     {f.status === 'waiting' && <p className="mt-1 text-xs text-muted">Your file is queued — it will convert when a worker is free.</p>}
                     {f.status === 'error' && <p className="mt-1 text-xs text-danger">{f.error} {f.hint}</p>}
                   </div>
-                  {isImagePair && (f.file || f.uploadId) && (
-                    <>
-                      <button onClick={() => openPreview(f)} aria-label={`Preview ${displayName(f)}`} title="Preview"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Eye className="h-5 w-5" /></button>
-                      <button onClick={() => openInEditor(f)} aria-label="Edit in image editor" title={editorAllowed ? 'Edit in image editor' : 'Image editor — Basic and Pro only'}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{editorAllowed ? <Pencil className="h-5 w-5" /> : <Lock className="h-5 w-5" />}</button>
-                    </>
-                  )}
-                  <button onClick={() => openRename(f)} aria-label={`Rename ${displayName(f)}`} title="Rename"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><PenLine className="h-5 w-5" /></button>
-                  {f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting' ? (
-                    <button onClick={() => { abortRef.current[f.id] = true; try { xhrRef.current[f.id]?.abort(); } catch { /* ignore */ } clearWakingTimer(f.id); updateFile(f.id, { status: 'ready', progress: 0, waking: false }); }} aria-label={`Cancel ${displayName(f)}`}
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><X className="h-5 w-5" /></button>
-                  ) : (
-                    <button onClick={() => removeFile(f.id)} aria-label={`Remove ${displayName(f)}`} title="Remove"
-                      className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-red-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Trash2 className="h-5 w-5" /></button>
-                  )}
+                  <div className="flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">
+                    {isImagePair && (f.file || f.uploadId) && (
+                      <>
+                        <button onClick={() => openPreview(f)} aria-label={`Preview ${displayName(f)}`} title="Preview" className={PAIR_ACTION}><Eye className="h-4 w-4" aria-hidden /> View</button>
+                        <button onClick={() => openInEditor(f)} aria-label="Edit in image editor" title={editorAllowed ? 'Edit in image editor' : 'Image editor — Basic and Pro only'} className={PAIR_ACTION}>{editorAllowed ? <Pencil className="h-4 w-4" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />} Edit</button>
+                      </>
+                    )}
+                    <button onClick={() => openRename(f)} aria-label={`Rename ${displayName(f)}`} title="Rename" className={PAIR_ACTION}><PenLine className="h-4 w-4" aria-hidden /> Rename</button>
+                    {f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting' ? (
+                      <button onClick={() => { abortRef.current[f.id] = true; try { xhrRef.current[f.id]?.abort(); } catch { /* ignore */ } clearWakingTimer(f.id); updateFile(f.id, { status: 'ready', progress: 0, waking: false }); }} aria-label={`Cancel ${displayName(f)}`} title="Cancel" className={PAIR_ACTION}><X className="h-4 w-4" aria-hidden /> Cancel</button>
+                    ) : (<>
+                      <button onClick={() => convertSingle(f)} aria-label={`Convert ${displayName(f)}`} title="Convert" className={PAIR_ACTION_PRIMARY}><Check className="h-4 w-4" aria-hidden /> Convert</button>
+                      <button onClick={() => removeFile(f.id)} aria-label={`Remove ${displayName(f)}`} title="Remove" className={PAIR_ACTION_DELETE}><Trash2 className="h-4 w-4" aria-hidden /> Trash</button>
+                    </>)}
+                  </div>
                 </div>
-                {f.status === 'error' && (
-                  <div className="mt-3"><Button variant="secondary" onClick={() => { updateFile(f.id, { status: 'ready', progress: 0, error: undefined }); convertOne({ ...f, status: 'ready' }, `batch-${Date.now().toString(36)}`); }}>Retry (keeps settings)</Button></div>
-                )}
               </li>
             ))}
           </ul>
@@ -1065,15 +1195,14 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             <div className="mt-4"><Progress value={files.length ? (doneCount / files.length) * 100 : 0} label={`${doneCount}/${files.length} done`} /></div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <Button onClick={convertAll} loading={running} disabled={running || files.every((f) => f.status === 'done') || files.length === 0}>
-              Convert all ({files.filter((f) => f.status !== 'done').length}){totalOut ? ` · about ${formatBytes(totalOut)}` : ''}
-            </Button>
-            {running && <Button variant="secondary" onClick={cancelAll}>Cancel all</Button>}
-            {doneFiles > 0 && failedFiles === 0 && (
-              <Button variant="ghost" onClick={() => { setFiles([]); setDoneCount(0); clearHandoff(); }}>Convert another batch</Button>
-            )}
-          </div>
+          {(running || (doneFiles > 0 && failedFiles === 0)) && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              {running && <Button variant="secondary" onClick={cancelAll}>Cancel all</Button>}
+              {doneFiles > 0 && failedFiles === 0 && (
+                <Button variant="ghost" onClick={() => { setFiles([]); setDoneCount(0); clearHandoff(); }}>Convert another batch</Button>
+              )}
+            </div>
+          )}
           {waitingFiles > 0 && (
             <p className="mt-3 text-sm text-muted">Waiting for the server — your files are queued and will convert when a worker is free. You can keep this page open or come back later; finished conversions appear in your account history.</p>
           )}
@@ -1092,17 +1221,15 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           )}
         </div>
       )}
-      </Card>
 
       {convertedFiles.length > 0 && (
-        <Card className="overflow-hidden">
-          <div className="px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-ink">Converted Files ({convertedFiles.length})</h3>
-                <p className="text-xs text-muted">New images appear at the top of the list.</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div className="flex items-center gap-3">
+              <h3 className="text-base font-bold text-ink">Converted Files</h3>
+              <span className="rounded-md bg-green-50 px-2 py-0.5 text-[13px] font-semibold text-success">{convertedFiles.length} file{convertedFiles.length === 1 ? '' : 's'}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-card bg-soft p-1" role="group" aria-label="Converted files view">
                   <button onClick={() => setConvertedView('list')} aria-pressed={convertedView === 'list'} aria-label="List view" title="List view"
                     className={`flex h-9 w-9 items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${convertedView === 'list' ? 'bg-surface text-ink shadow' : 'text-muted hover:text-ink'}`}><List className="h-4 w-4" /></button>
@@ -1124,67 +1251,89 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
                 <Button variant="secondary" onClick={() => setShowDeleteAll(true)}>Delete All</Button>
               </div>
             </div>
+            <p className="-mt-2 px-1 text-xs text-muted">New images appear at the top of the list.</p>
             {convertedView === 'list' ? (
-              <ul className="mt-4 space-y-3">
+              <ul className="space-y-4">
                 {convertedFiles.map((f) => (
-                  <li key={f.id} className="rounded-card border border-line bg-surface p-3">
-                    <div className="flex items-center gap-3">
-                      <FileThumb kind={thumbKind} label={to.label} />
+                  <li key={f.id} className="rounded-[14px] border border-line bg-surface p-5 shadow-sm transition-all hover:border-primary hover:shadow-md">
+                    <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                      <PairThumb kind={thumbKind} label={to.label} done />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-ink" title={outputName(f)}>{truncateMiddle(outputName(f))}</p>
-                        <p className="mt-0.5 flex items-center text-xs font-semibold text-success"><Check className="mr-1 h-3.5 w-3.5" />Done · {formatBytes(f.outSize || 0)}</p>
-                        <p className="text-xs text-muted">{from.label} → {to.label} · {formatBytes(f.size)} → {formatBytes(f.outSize || 0)}</p>
-                        {convertedMeta(f) && <p className="text-xs text-muted">{convertedMeta(f)}</p>}
+                        <p className="truncate text-base font-semibold text-ink" title={outputName(f)}>{truncateMiddle(outputName(f))}</p>
+                        <p className="mt-1.5 flex items-center text-[13px] font-semibold text-success"><Check className="mr-1 h-3.5 w-3.5" aria-hidden />Done · {formatBytes(f.outSize || 0)}</p>
+                        <p className="mt-0.5 text-[13px] text-muted">{from.label} → {to.label} · {formatBytes(f.size)} → {formatBytes(f.outSize || 0)}</p>
+                        {convertedMeta(f) && <p className="mt-0.5 text-[13px] text-muted">{convertedMeta(f)}</p>}
                       </div>
-                      {convertedActions(f)}
+                      <div className="flex w-full flex-wrap items-center justify-start gap-2 sm:w-auto sm:justify-end">{convertedActions(f)}</div>
                     </div>
                     {comparePanel(f)}
                   </li>
                 ))}
               </ul>
             ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {convertedFiles.map((f) => (
-                  <div key={f.id} className="rounded-card border border-line bg-surface p-3">
-                    <div className="flex items-start gap-3">
-                      <FileThumb kind={thumbKind} label={to.label} />
+                  <div key={f.id} className="rounded-[14px] border border-line bg-surface p-5 shadow-sm transition-all hover:border-primary hover:shadow-md">
+                    <div className="flex items-start gap-5">
+                      <PairThumb kind={thumbKind} label={to.label} done />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-ink" title={outputName(f)}>{truncateMiddle(outputName(f))}</p>
-                        <p className="mt-0.5 flex items-center text-xs font-semibold text-success"><Check className="mr-1 h-3.5 w-3.5" />Done · {formatBytes(f.outSize || 0)}</p>
-                        <p className="text-xs text-muted">{from.label} → {to.label} · {formatBytes(f.size)} → {formatBytes(f.outSize || 0)}</p>
-                        {convertedMeta(f) && <p className="text-xs text-muted">{convertedMeta(f)}</p>}
+                        <p className="truncate text-base font-semibold text-ink" title={outputName(f)}>{truncateMiddle(outputName(f))}</p>
+                        <p className="mt-1.5 flex items-center text-[13px] font-semibold text-success"><Check className="mr-1 h-3.5 w-3.5" aria-hidden />Done · {formatBytes(f.outSize || 0)}</p>
+                        <p className="mt-0.5 text-[13px] text-muted">{from.label} → {to.label} · {formatBytes(f.size)} → {formatBytes(f.outSize || 0)}</p>
+                        {convertedMeta(f) && <p className="mt-0.5 text-[13px] text-muted">{convertedMeta(f)}</p>}
                       </div>
                     </div>
-                    <div className="mt-3 flex items-center justify-end gap-1 border-t border-line pt-2">{convertedActions(f)}</div>
+                    <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">{convertedActions(f)}</div>
                     {comparePanel(f)}
                   </div>
                 ))}
               </div>
             )}
           </div>
-        </Card>
       )}
+      </div>
+      {/* Right column (reference: settings sticky at top 88px, static
+          below 1024px). The settings card is a DIRECT grid item, NOT
+          nested in a wrapper with the info card: a sticky element can
+          only travel inside its parent, and settings + info together
+          were taller than the left column with 1–2 files staged, so
+          the column had zero room to stick (the same reason the
+          reference's side never visibly sticks on load — its file
+          lists are hidden, so its left column is short). The info
+          card is the second row of column 2, static; with no files
+          staged it auto-places into row 1, column 2. */}
+      {files.length > 0 && settingsCard}
+      <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm lg:col-start-2">
+        <h3 className="text-base font-bold text-ink">Why convert to {to.label}?</h3>
+        <ul className="mt-4 space-y-3">
+          {infoBullets.map((b) => (
+            <li key={b} className="flex items-start gap-2.5 text-sm text-muted">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-50 text-success"><Check className="h-3 w-3" aria-hidden /></span>
+              <span>{b}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
 
-      {history.length > 0 && (
-        <Card className="overflow-hidden">
-          <div className="px-5 py-4">
-            <h3 className="text-sm font-bold text-ink">Your recent conversions</h3>
-            <ul className="mt-2 space-y-1 text-sm">
-              {history.map((h: any, i: number) => (
-                <li key={h.id || i} className="flex items-center justify-between gap-2">
-                  <span className="text-muted">{h.pair_slug || h.pair || ''} · {h.status || ''}</span>
-                  {h.id && (h.status === 'done' || h.status === 'completed') && <a href={`/api/v1/jobs/${h.id}/download`} className="font-semibold text-primary">Re-download</a>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </Card>
-      )}
+    {history.length > 0 && (
+      <div className="mt-8">
+        <h2 className="mb-3 text-base font-bold text-ink">Your recent conversions</h2>
+        <ul className="space-y-1 text-sm">
+          {history.map((h: any, i: number) => (
+            <li key={h.id || i} className="flex items-center justify-between gap-2 rounded-[14px] border border-line bg-surface px-4 py-2.5">
+              <span className="text-muted">{h.pair_slug || h.pair || ''} · {h.status || ''}</span>
+              {h.id && (h.status === 'done' || h.status === 'completed') && <a href={`/api/v1/jobs/${h.id}/download`} className="font-semibold text-primary">Re-download</a>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
     {/* The pair_sidebar ad below the tool. The second upload box that
         used to sit here is gone (user order 2026-11-26 — it looked like
         a duplicate): the pair page has exactly one upload area, the main
         drop zone at the top of the tool card. */}
-    <div className="mt-4"><AdFrame slot="pair_sidebar" /></div>
+    <div className="mt-8"><AdFrame slot="pair_sidebar" /></div>
     <MobileAnchorAd show={doneFiles > 0} />
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     {previewFile && (
