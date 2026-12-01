@@ -16,7 +16,8 @@ interface ToolFile {
   // indeterminate instead of a made-up number.
   status: FileStatus; progress: number | null; error?: string; hint?: string;
   downloadUrl?: string; outSize?: number; jobId?: string; uploadId?: string;
-  quality: number; compress: number; stripMeta: boolean; bitrate: string; channels: string; sampleRate: string;
+  quality: number; compress: number; // UI 0–100 — mapped to the backend's 0–9 level at the API boundary
+  stripMeta: boolean; bitrate: string; channels: string; sampleRate: string;
   codec: string; crf: number; resolution: string;
   // Plan-gated features (GET /v1/features): stripGps removes ONLY
   // the GPS EXIF tags (keeps the rest of the metadata); targetSizeKb is
@@ -39,10 +40,10 @@ interface ToolFile {
 
 const PRESETS: Record<string, { label: string; apply: (f: ToolFile) => Partial<ToolFile> }[]> = {
   Images: [
-    { label: 'Web', apply: () => ({ quality: 80, compress: 6 }) },
-    { label: 'Print', apply: () => ({ quality: 95, compress: 9 }) },
-    { label: 'Social', apply: () => ({ quality: 85, compress: 6 }) },
-    { label: 'Archival', apply: () => ({ quality: 100, compress: 9 }) },
+    { label: 'Web', apply: () => ({ quality: 80, compress: 60 }) },
+    { label: 'Print', apply: () => ({ quality: 95, compress: 90 }) },
+    { label: 'Social', apply: () => ({ quality: 85, compress: 60 }) },
+    { label: 'Archival', apply: () => ({ quality: 100, compress: 90 }) },
   ],
   Audio: [
     { label: 'Web', apply: () => ({ bitrate: '128', sampleRate: '44100' }) },
@@ -170,7 +171,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       id: `home-${Date.now()}-${i}-${it.name}`, name: it.name, size: it.size,
       detected: (it.detected || it.name.split('.').pop() || '').toUpperCase(),
       status: 'ready', progress: 0, uploadId: it.uploadId,
-      quality: 85, compress: 6, stripMeta: true, bitrate: '192', channels: 'Stereo', sampleRate: '44100', codec: 'H.264', crf: 23, resolution: 'Original',
+      quality: 85, compress: 60, stripMeta: true, bitrate: '192', channels: 'Stereo', sampleRate: '44100', codec: 'H.264', crf: 23, resolution: 'Original',
       stripGps: false, targetSizeKb: '', renamePattern: '', compressEnabled: true, stripAiData: false,
     }));
     // Dedup by upload id: the effect runs again when the user returns to
@@ -211,7 +212,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       const mapped: ToolFile[] = accepted.map((f, i) => ({
         id: `${Date.now()}-${i}-${f.name}`, file: f, name: f.name, size: f.size,
         detected: (f.name.split('.').pop() || '').toUpperCase(),
-        status: 'ready', progress: 0, quality: 85, compress: 6, stripMeta: true,
+        status: 'ready', progress: 0, quality: 85, compress: 60, stripMeta: true,
         bitrate: '192', channels: 'Stereo', sampleRate: '44100', codec: 'H.264', crf: 23, resolution: 'Original',
         stripGps: false, targetSizeKb: '', renamePattern: '', compressEnabled: true, stripAiData: false,
       }));
@@ -537,7 +538,9 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       // - Quality -> settings.quality, for lossy targets only (jpg, webp, avif).
       // - Compress -> settings.compression, for the png target only
       //   (PNG compress_level 0-9, lossless — higher means a smaller file,
-      //   never lower image quality).
+      //   never lower image quality). The UI slider is 0–100, so the level
+      //   sent is Math.round(uiValue / 10) (60 → 6), clamped to 9 — the
+      //   backend still takes 0–9 (and clamps again in normalize_settings).
       // Other image targets get no quality/compression setting.
       const imageSettings: Record<string, unknown> = { strip_metadata: tf.stripMeta };
       if (isLossyTarget) imageSettings.quality = tf.quality;
@@ -549,7 +552,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         if (tf.compressEnabled === false) {
           if (features?.compress_toggle) imageSettings.compress_enabled = false;
         } else {
-          imageSettings.compression = tf.compress;
+          imageSettings.compression = Math.min(9, Math.round(tf.compress / 10));
         }
       }
       // Plan-gated settings — only sent when the plan allows them, so a
@@ -816,13 +819,13 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       else parts.push(`Target ${tk} KB · got ${formatBytes(f.outSize)}`);
     }
     // Compression: the user's own compress setting as a percentage — the
-    // compress bar is 0–9, so level × 10 (level 7 → 70%, default 6 →
-    // 60%). The backend reports no compression ratio in out_info (only
-    // format, width, height, quality), so the setting is the honest
-    // source: it is the level the encoder was asked to use, never a
-    // measured or faked number. With the compress toggle off the row
-    // says so instead of a made-up percentage.
-    parts.push(f.compressEnabled === false ? 'Compression: off' : `Compression: ${f.compress * 10}%`);
+    // compress bar is 0–100, so the stored value IS the percentage
+    // (70% at 70, default 60%). The backend reports no compression
+    // ratio in out_info (only format, width, height, quality), so the
+    // setting is the honest source: it is the level the encoder was
+    // asked to use, never a measured or faked number. With the compress
+    // toggle off the row says so instead of a made-up percentage.
+    parts.push(f.compressEnabled === false ? 'Compression: off' : `Compression: ${f.compress}%`);
     return parts.join(' · ');
   };
   // Converted-row actions in the reference's labelled-button look,
@@ -968,12 +971,12 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
               <div className="flex items-center justify-between">
                 <label className="text-sm font-semibold text-ink" htmlFor="pair-compress">Compress level</label>
                 <span className="flex items-center gap-2">
-                  <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{(firstPending?.compressEnabled ?? true) ? (firstPending?.compress ?? 6) : 'off'}</span>
+                  <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{(firstPending?.compressEnabled ?? true) ? `${firstPending?.compress ?? 60}%` : 'off'}</span>
                   {features?.compress_toggle && <Switch checked={firstPending?.compressEnabled ?? true} onChange={(v) => setAll({ compressEnabled: v })} label="Compression on or off" />}
                 </span>
               </div>
-              <input id="pair-compress" type="range" min={0} max={9} value={firstPending?.compress ?? 6} disabled={!(firstPending?.compressEnabled ?? true)} onChange={(e) => setAll({ compress: Number(e.target.value) })} className="pair-range" aria-label="PNG compression" />
-              <span className="text-xs text-muted">{(firstPending?.compressEnabled ?? true) ? 'Lossless PNG compression, 0–9. Higher means a smaller file with no loss of image quality.' : 'Compression is off — the file is saved with no compression.'}</span>
+              <input id="pair-compress" type="range" min={0} max={100} step={1} value={firstPending?.compress ?? 60} disabled={!(firstPending?.compressEnabled ?? true)} onChange={(e) => setAll({ compress: Number(e.target.value) })} className="pair-range" aria-label="PNG compression" />
+              <span className="text-xs text-muted">{(firstPending?.compressEnabled ?? true) ? 'Lossless PNG compression, 0–100%. Higher means a smaller file with no loss of image quality.' : 'Compression is off — the file is saved with no compression.'}</span>
             </div>
             {!features?.compress_toggle && lockedFeatureRow('Compression on/off', 'Compress toggle')}
           </>)}
@@ -1100,16 +1103,10 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         single column at ≤1024px). The settings card is a direct grid
         item in column 2 (NOT sticky — it scrolls with the page, owner
         order 2026-12-01); the info card is the second row of column 2.
-        The left column holds the converter bar, the upload area, and
+        The left column holds the upload area, the converter bar, and
         both file lists. */}
     <div className="mt-8 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-6">
-        {/* Converter bar — "Change converter" (From / static arrow /
-            To / Go to converter) in its own card above the upload area. */}
-        <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted">Change converter</p>
-          <HeroPicker catalog={catalog} layout="bar" initialFrom={from.slug} initialTo={to.slug} lockedFrom={files.length > 0} />
-        </div>
         {/* Upload area — the reference's dashed card (always visible). */}
         <div
           role="button" tabIndex={0} aria-label={`Drop ${from.label} files here, or press Enter to browse`}
@@ -1131,6 +1128,22 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
           <span>Files auto-delete after 24 hours</span>
           {files.length === 0 && <Button variant="secondary" onClick={trySample}>Try with a sample file</Button>}
+        </div>
+        {/* Converter bar — "Change converter" (From / static arrow /
+            To / Go to converter), below the upload area. Styled like
+            the tool's own cards: same section-card shell as the file
+            lists, and the header uses the tool's section-header
+            pattern (bold base title + indigo badge) instead of the
+            old small uppercase label, so it reads as part of the
+            tool rather than a separate box. Behaviour unchanged:
+            From locks after upload, To stays editable, static arrow,
+            no swap. */}
+        <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <h4 className="text-base font-bold text-ink">Change converter</h4>
+            <span className="rounded-md bg-[#eef2ff] px-2 py-0.5 text-[13px] font-semibold text-primary">{from.label} → {to.label}</span>
+          </div>
+          <HeroPicker catalog={catalog} layout="bar" initialFrom={from.slug} initialTo={to.slug} lockedFrom={files.length > 0} />
         </div>
 
       {files.length > 0 && (

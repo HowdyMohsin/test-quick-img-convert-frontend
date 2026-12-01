@@ -157,7 +157,7 @@ export default async function ConvertPage({ params }: { params: { pair: string }
         <div className="mt-4 space-y-3">
           {from.category === 'Images' && <>
             <Card className="p-5"><h3 className="font-bold text-ink">Quality (recommended: 85%)</h3><p className="mt-1 text-sm text-muted">Quality and compression are separate controls. Quality applies to JPG, WebP, and AVIF targets: higher quality means larger files. 85% is a good balance for photos; use 95% or higher for print.</p></Card>
-            <Card className="p-5"><h3 className="font-bold text-ink">Compression (PNG)</h3><p className="mt-1 text-sm text-muted">For PNG targets, compression is a separate 0–9 slider. PNG compression is lossless, so a higher value makes a smaller file with no loss of image quality. The default is 6; use 9 for the smallest file.</p></Card>
+            <Card className="p-5"><h3 className="font-bold text-ink">Compression (PNG)</h3><p className="mt-1 text-sm text-muted">For PNG targets, compression is a separate 0–100% slider. PNG compression is lossless, so a higher value makes a smaller file with no loss of image quality. The default is 60%; use 100% for the smallest file.</p></Card>
             <Card className="p-5"><h3 className="font-bold text-ink">Strip metadata</h3><p className="mt-1 text-sm text-muted">Removes EXIF data including GPS location. On by default for privacy.</p></Card>
           </>}
           {from.category === 'Audio' && <>
