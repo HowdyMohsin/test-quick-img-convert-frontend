@@ -942,12 +942,12 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   // card only renders while files are staged — its values come from
   // the first pending file, so showing it with no files would silently
   // drop any change on the next upload.
-  // The settings card is a DIRECT grid item (see the tail below): it
-  // carries its own sticky positioning, so its travel is the left
-  // column's height minus its own height. self-start keeps it at its
-  // content height — a stretched grid item has no room to stick.
+  // The settings card is a DIRECT grid item (see the tail below).
+  // Owner order 2026-12-01: the side is NOT sticky — it scrolls
+  // normally with the page. self-start keeps it at its content
+  // height.
   const settingsCard = (
-    <div className="self-start overflow-hidden rounded-[20px] border border-line bg-surface shadow-md lg:sticky lg:top-[88px] lg:col-start-2">
+    <div className="self-start overflow-hidden rounded-[20px] border border-line bg-surface shadow-md lg:col-start-2">
       <div className="flex items-center justify-between border-b border-line bg-gray-50 px-6 py-5">
         <h3 className="text-[15px] font-bold text-ink">Conversion Settings</h3>
         <span className="text-xs font-semibold text-muted">Applies to all</span>
@@ -1098,9 +1098,10 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
 
     {/* Two-column tool grid (reference: 1fr + 380px, 32px column gap;
         single column at ≤1024px). The settings card is a direct grid
-        item in column 2 (sticky, top 88px); the info card is the
-        second row of column 2, static. The left column holds the
-        converter bar, the upload area, and both file lists. */}
+        item in column 2 (NOT sticky — it scrolls with the page, owner
+        order 2026-12-01); the info card is the second row of column 2.
+        The left column holds the converter bar, the upload area, and
+        both file lists. */}
     <div className="mt-8 grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="flex min-w-0 flex-col gap-6">
         {/* Converter bar — "Change converter" (From / static arrow /
@@ -1292,16 +1293,11 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           </div>
       )}
       </div>
-      {/* Right column (reference: settings sticky at top 88px, static
-          below 1024px). The settings card is a DIRECT grid item, NOT
-          nested in a wrapper with the info card: a sticky element can
-          only travel inside its parent, and settings + info together
-          were taller than the left column with 1–2 files staged, so
-          the column had zero room to stick (the same reason the
-          reference's side never visibly sticks on load — its file
-          lists are hidden, so its left column is short). The info
-          card is the second row of column 2, static; with no files
-          staged it auto-places into row 1, column 2. */}
+      {/* Right column: the settings card is a DIRECT grid item, NOT
+          nested in a wrapper with the info card. Owner order
+          2026-12-01: the side is NOT sticky — it scrolls normally
+          with the page. The info card is the second row of column 2;
+          with no files staged it auto-places into row 1, column 2. */}
       {files.length > 0 && settingsCard}
       <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm lg:col-start-2">
         <h3 className="text-base font-bold text-ink">Why convert to {to.label}?</h3>
