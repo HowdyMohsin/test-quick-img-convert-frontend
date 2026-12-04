@@ -113,7 +113,7 @@ export default function ForgotPasswordPage() {
       </form>
       <div className="mt-5 flex items-center justify-between gap-3 text-[13px]">
         <button type="button" onClick={() => { setStep('email'); setError(''); setInfo(''); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use a different e-mail</button>
-        <button type="button" disabled={loading} onClick={async () => {
+        <AuthPill variant="alt" disabled={loading} onClick={async () => {
           setLoading(true); setError(''); setInfo('');
           try {
             const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
@@ -121,7 +121,7 @@ export default function ForgotPasswordPage() {
             setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
           } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
           finally { setLoading(false); }
-        }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Send a new code</button>
+        }}>Send a new code</AuthPill>
       </div>
     </>}
     {step === 'new' && <>
