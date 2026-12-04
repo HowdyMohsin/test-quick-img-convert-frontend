@@ -260,16 +260,14 @@ function LoginInner() {
         <form onSubmit={verifyOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
           <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder={'123456789012'.slice(0, otpLength)} maxLength={otpLength}
             value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, otpLength)); setOtpError(''); }} error={otpError} />
-          <div className="flex flex-wrap justify-center gap-3.5"><AuthPill type="submit" loading={otpLoading}>Verify email</AuthPill></div>
+          <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
+            <AuthPill type="submit" loading={otpLoading}>Verify email</AuthPill>
+            <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resendOtp}>{resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}</AuthPill>
+          </div>
         </form>
-        {otpContext === 'register' && <p className="mt-4 text-xs leading-relaxed text-muted">We also sent a verification link to {email} — you can use either the code or the link. You are already signed in.</p>}
-        <div className="mt-6 flex flex-col items-center gap-3">
-          <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resendOtp}>{resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}</AuthPill>
-          {otpContext === 'register' && <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resend}>{resendCooldown > 0 ? `Resend link in ${resendCooldown}s` : 'Resend verification email'}</AuthPill>}
-          {otpContext === 'register'
-            ? <AuthPill variant="alt" onClick={() => router.push('/account')}>Go to my account</AuthPill>
-            : <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); }}>Back to sign in</AuthPill>}
-        </div>
+        {otpContext === 'login' && <div className="mt-6 flex flex-col items-center gap-3">
+          <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); }}>Back to sign in</AuthPill>
+        </div>}
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </AuthLayout>;
