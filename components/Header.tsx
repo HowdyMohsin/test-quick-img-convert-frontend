@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { brand } from '@/lib/brand';
 import { apiFetch, fetchMe, fetchNotifications, ME_REFRESH_EVENT, type MeResponse } from '@/lib/api';
-import { Badge, Container, Drawer, Button } from './ui';
+import { Container } from './ui';
 import { ArrowLeftRight, Bell, CreditCard, LogOut, User, X } from 'lucide-react';
 
 export function useMe() {
@@ -60,49 +60,29 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
-  const [bellOpen, setBellOpen] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationsError, setNotificationsError] = useState(false);
   const [unread, setUnread] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const user = me?.user;
+  const resetsIn = me?.usage?.resets_at ? Math.max(0, new Date(me.usage.resets_at).getTime() - Date.now()) : null;
+  const resetsText = resetsIn == null ? '' : `${Math.floor(resetsIn / 3600000)}h ${Math.floor((resetsIn % 3600000) / 60000)}m`;
 
-  // One fetch gives both the list and the count (GET /v1/notifications
-  // returns {notifications, unread} from the same query), so the badge
-  // and the drawer can never disagree the way a /v1/me count mixed with
-  // a failed list fetch could. A failed fetch leaves the old state
-  // alone and is reported as a load error, never as "no notifications".
-  const loadNotifications = useCallback(async () => {
-    setNotificationsLoading(true);
-    const res = await fetchNotifications();
-    setNotificationsLoading(false);
-    if (!res) { setNotificationsError(true); return false; }
-    setNotifications(res.list.slice(0, 5));
-    setUnread(res.unread);
-    setNotificationsLoaded(true);
-    setNotificationsError(false);
-    return true;
-  }, []);
-
+  // The unread count is refreshed from the notifications endpoint (one
+  // fetch gives list + count from the same query). There is NO drawer
+  // any more: the bell navigates to /account?tab=notifications.
   useEffect(() => {
     if (!user) return;
     setUnread(me?.unread_notifications || 0);
-    void loadNotifications();
-  }, [user, me?.unread_notifications, loadNotifications]);
+    fetchNotifications().then((res) => {
+      if (!res) return;
+      setUnread(res.unread);
+      setNotificationsLoaded(true);
+    });
+  }, [user, me?.unread_notifications]);
 
   useEffect(() => { if (!user) setSigningOut(false); }, [user]);
-
-  const openBell = () => {
-    setBellOpen(true);
-    // Re-fetch at the moment the user looks: a mount-time fetch that
-    // failed while the backend was asleep must not leave the drawer
-    // empty forever while the badge still shows an unread count.
-    void loadNotifications();
-  };
 
   const signOut = async () => {
     if (signingOut) return;
@@ -120,10 +100,6 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
     router.refresh();
   };
 
-  const markAllRead = async () => {
-    try { await apiFetch('/v1/notifications/read-all', { method: 'POST' }); setUnread(0); setNotifications((n) => n.map((x) => ({ ...x, read: true }))); } catch { /* ignore */ }
-  };
-
   return <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur">
     <Container className="flex h-16 items-center gap-4">
       <Link href="/" className="flex shrink-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
@@ -134,12 +110,6 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
         <Link href="/pricing" className="rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Pricing</Link>
       </nav>
       <div className="ml-auto flex items-center gap-2">
-        {user && me?.usage && (
-          <span title={`Usage: ${me.usage.used} of ${me.usage.limit} conversions today`}
-            className="hidden rounded-full bg-soft px-3 py-1.5 text-xs font-semibold text-ink sm:inline-flex">
-            {me.usage.used}/{me.usage.limit} today
-          </span>
-        )}
         {!loaded ? (
           // The session is not known yet (fresh tab, backend waking).
           // Show a neutral placeholder, never "Log in / Sign up" for a
@@ -152,19 +122,29 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
           </>
         ) : (
           <>
+            {/* Bell BEFORE the avatar: navigates to the Notifications tab.
+                Interim behaviour (Q3 unanswered) — see the account page. */}
+            <button onClick={() => router.push('/account?tab=notifications')}
+              aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+              className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <Bell className="h-5 w-5" aria-hidden />
+              {unread > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white" aria-hidden>{unread > 99 ? '99+' : unread}</span>
+              )}
+            </button>
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu"
-                aria-label={unread > 0 ? `Account menu, ${unread} unread notification${unread === 1 ? '' : 's'}` : 'Account menu'}
-                className="relative flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-                {(user.display_name || user.email || '?')[0].toUpperCase()}
-                {unread > 0 && (
-                  <span className="absolute right-1.5 top-1.5" aria-hidden>
-                    <Bell className="h-4 w-4 animate-bell-ring text-white" strokeWidth={2.5} aria-hidden />
-                  </span>
+                aria-label="Account menu"
+                className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+                {user.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={user.avatar_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  (user.display_name || user.email || '?')[0].toUpperCase()
                 )}
               </button>
               {menuOpen && (
-                <div role="menu" className="absolute right-0 mt-2 w-56 rounded-card-lg border border-line bg-surface py-1 shadow-card">
+                <div role="menu" className="absolute right-0 mt-2 w-64 rounded-card-lg border border-line bg-surface py-1 shadow-card">
                   <div className="border-b border-line px-4 py-2.5">
                     <p className="flex items-center gap-2 text-sm font-bold text-ink">
                       <span className="min-w-0 truncate">{user.display_name || user.email}</span>
@@ -175,6 +155,9 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
                       <span className="shrink-0 rounded-full bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-[11px] font-bold text-primary">{(user.plan || 'free').split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</span>
                     </p>
                     <p className="truncate text-xs text-muted">{user.email}</p>
+                    {me?.usage && (
+                      <p className="mt-1 text-xs text-muted">{me.usage.used} of {me.usage.limit} conversions used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
+                    )}
                   </div>
                   {[
                     { href: '/account?tab=overview', label: 'Account', Icon: User },
@@ -184,14 +167,14 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
                     <Link key={l.href} role="menuitem" href={l.href} onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"><l.Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />{l.label}</Link>
                   ))}
-                  {/* Notifications live here now, not as a separate header
-                      bell: opening this item shows the same drawer. */}
-                  <button role="menuitem" onClick={() => { setMenuOpen(false); openBell(); }}
+                  {/* Notifications is a link to the Notifications tab now —
+                      the drawer is deleted. */}
+                  <Link role="menuitem" href="/account?tab=notifications" onClick={() => setMenuOpen(false)}
                     className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
                     <Bell className="h-4 w-4 shrink-0 text-muted" aria-hidden />
                     Notifications
                     {unread > 0 && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{unread}</span>}
-                  </button>
+                  </Link>
                   <button role="menuitem" onClick={signOut} disabled={signingOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-danger hover:bg-soft disabled:opacity-50"><LogOut className="h-4 w-4 shrink-0" aria-hidden />{signingOut ? 'Signing out…' : 'Sign out'}</button>
                 </div>
               )}
@@ -200,29 +183,6 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
         )}
       </div>
     </Container>
-    <Drawer open={bellOpen} onClose={() => setBellOpen(false)} title="Notifications">
-      {notificationsLoading && notifications.length === 0 ? (
-        <p className="text-sm text-muted">Loading notifications…</p>
-      ) : notificationsError && notifications.length === 0 ? (
-        <div>
-          <p className="text-sm text-muted">Could not load your notifications — check your connection and try again.</p>
-          <Button variant="secondary" className="mt-3" onClick={() => void loadNotifications()}>Retry</Button>
-        </div>
-      ) : notifications.length === 0 ? (
-        <p className="text-sm text-muted">You have no notifications yet.</p>
-      ) : (
-        <ul className="space-y-3">
-          {notifications.map((n: any, i: number) => (
-            <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
-              <p className="font-semibold text-ink">{n.title}</p>
-              {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
-              {n.href && <Link href={n.href} className="mt-1 inline-block font-semibold text-primary" onClick={() => setBellOpen(false)}>View</Link>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {unread > 0 && <div className="mt-4"><Button variant="secondary" onClick={markAllRead}>Mark all read</Button></div>}
-    </Drawer>
   </header>;
 }
 

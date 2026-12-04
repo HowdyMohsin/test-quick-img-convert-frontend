@@ -159,9 +159,53 @@ export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> 
 }
 
 export interface MeResponse {
-  user?: { id: string; email: string; display_name: string; email_verified_at?: string | null; plan: string; created_at: string; banned?: boolean; ban_reason?: string | null };
+  user?: { id: string; email: string; display_name: string; email_verified_at?: string | null; plan: string; created_at: string; banned?: boolean; ban_reason?: string | null; avatar_key?: string | null; avatar_url?: string | null };
   plan?: any; usage?: { used: number; limit: number; resets_at?: string };
-  limits?: any; subscription?: any; unread_notifications?: number; grace_banner?: string | null;
+  limits?: any; subscription?: any; unread_notifications?: number; grace_banner?: string | { message?: string; grace_ends_at?: string } | null;
+  // /v1/me also returns the user's payment requests (see backend main.py).
+  payments?: any[];
+}
+
+// GET /v1/avatars — the backend-seeded list of default avatars
+// ({key, label, image_url, sort, active}). Returns null when the endpoint
+// does not exist yet / the fetch fails, so callers show a friendly
+// "not available yet" state instead of crashing or inventing a list.
+// The list is NEVER hardcoded in the frontend.
+export interface AvatarOption { key: string; label?: string; image_url?: string | null; storage_path?: string | null; sort?: number; active?: boolean }
+export async function fetchAvatars(): Promise<AvatarOption[] | null> {
+  try {
+    const res = await fetch('/api/v1/avatars', { credentials: 'include' });
+    if (!res.ok) return null;
+    const d = await res.json();
+    const list = toArray(Array.isArray(d) ? d : (d.avatars ?? d.items));
+    return list.filter((a: any) => a && typeof a.key === 'string').map((a: any) => ({
+      key: a.key, label: typeof a.label === 'string' ? a.label : a.key,
+      image_url: typeof a.image_url === 'string' ? a.image_url : null,
+      storage_path: typeof a.storage_path === 'string' ? a.storage_path : null,
+      sort: typeof a.sort === 'number' ? a.sort : 0,
+      active: a.active !== false,
+    })).sort((x, y) => (x.sort || 0) - (y.sort || 0));
+  } catch { return null; }
+}
+
+// Data Processed is shown in MB (never GB): the user will not upload a
+// GB file, and a GB figure would look wrong next to MB-sized files.
+export function formatMB(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
+}
+
+// Short relative time ("2m ago", "3d ago") for notifications and sessions.
+export function timeAgo(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export async function fetchMe(): Promise<MeResponse | null> {

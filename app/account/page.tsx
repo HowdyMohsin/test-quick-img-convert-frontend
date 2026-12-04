@@ -1,36 +1,219 @@
 'use client';
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { apiFetch, fetchMe, fetchNotifications, formatBytes, toArray, type MeResponse } from '@/lib/api';
-import { Badge, Button, Card, Container, Input, Modal, PasswordField, Progress, Select, Switch, Tabs, Toast } from '@/components/ui';
+import {
+  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, timeAgo, toArray, toCodeLength,
+  type AvatarOption, type MeResponse,
+} from '@/lib/api';
+import { Accordion, Badge, Button, Card, Container, CopyField, Input, Modal, PasswordField, Progress, Select, Switch, Tabs, Toast } from '@/components/ui';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+
+// ---------------------------------------------------------------------------
+// Account page — 8 tabs, TOP tab navigation (final design, 2026-12-05).
+// Colours: only the site's own tokens (primary / ink / muted / surface /
+// soft / line). Data is OURS and in CONVERSION COUNTS vs the daily plan
+// limit (free 25, basic 100, pro 2000). There is no storage quota — no GB
+// storage limit is shown anywhere. "Data Processed" is in MB, never GB.
+// NO "Verified" badge on the frontend (owner rule): verification status
+// shows ONLY in the admin panel.
+// ---------------------------------------------------------------------------
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'conversions', label: 'Conversions' },
-  { id: 'plan', label: 'Plan and billing' },
+  { id: 'plan', label: 'Plan & Billing' },
+  { id: 'usage', label: 'Usage Stats' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Security' },
   { id: 'settings', label: 'Settings' },
+  { id: 'help', label: 'Help & Support' },
 ];
+const VALID_TABS = new Set(TABS.map((t) => t.id));
+// Highest plan id: no Upgrade button is shown for it (F6).
+const HIGHEST_PLAN = 'pro';
+const PLAN_LABELS: Record<string, string> = { anonymous: 'Anonymous', free: 'Free', basic: 'Basic', pro: 'Pro' };
+const PLAN_PRICES: Record<string, string> = { free: '$0', basic: '$4', pro: '$9' };
+const fmtDate = (v: unknown): string => {
+  if (typeof v !== 'string' && typeof v !== 'number') return '—';
+  const d = new Date(v);
+  // Fixed locale (F14): the Member-since date must not shift with the
+  // browser's locale.
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+};
+const fmtDateTime = (v: unknown): string => {
+  if (typeof v !== 'string' && typeof v !== 'number') return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
+const textOf = (v: unknown): string => (typeof v === 'string' && v ? v : typeof v === 'number' ? String(v) : '—');
+const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+// Avatar: square <img> when the backend gives an avatar_url, initial
+// letter fallback when it is missing or the image fails to load.
+// Q2 (owner 04:28): the 10 default avatars are ILLUSTRATED FILE FORMATS
+// (JPG, PNG, WEBP, GIF, SVG, PDF, BMP, TIFF, AVIF, ICO), keys
+// avatar-jpg … avatar-ico, 1:1 1024x1024, added via the admin. The
+// picker renders whatever GET /v1/avatars returns — no hardcoded list,
+// no images created here.
+function AvatarImg({ url, name, email, size = 64, className = '' }: { url?: string | null; name?: string; email?: string; size?: number; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const initial = ((name || email || '?')[0] || '?').toUpperCase();
+  if (url && !failed) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" width={size} height={size} onError={() => setFailed(true)}
+      className={`shrink-0 rounded-full object-cover ${className}`} style={{ width: size, height: size }} />;
+  }
+  return <span aria-hidden
+    className={`flex shrink-0 items-center justify-center rounded-full bg-primary font-bold text-white ${className}`}
+    style={{ width: size, height: size, fontSize: Math.max(14, size * 0.38) }}>{initial}</span>;
+}
+
+// File thumbnail: a small format tile (no new images — the tile is text).
+function FileTile({ pair, from, to }: { pair?: string; from?: string; to?: string }) {
+  const ext = (to || pair?.split('-to-')?.[1] || from || '?').toUpperCase().slice(0, 4);
+  return <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-soft text-[11px] font-extrabold tracking-wide text-primary">{ext}</span>;
+}
+
+// ---- Small SVG charts (the site uses no chart library; these are pure SVG) ----
+function Donut({ pct, size = 148, stroke = 14, centerTop, centerBottom, legend }: { pct: number; size?: number; stroke?: number; centerTop: string; centerBottom: string; legend?: { label: string; value: string; dot: string }[] }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const p = clampPct(pct);
+  return <div className="flex flex-wrap items-center gap-5">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${p}% used`}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-soft" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
+        className="stroke-primary" strokeDasharray={`${(p / 100) * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="47%" textAnchor="middle" className="fill-ink text-xl font-extrabold">{centerTop}</text>
+      <text x="50%" y="62%" textAnchor="middle" className="fill-muted text-[11px]">{centerBottom}</text>
+    </svg>
+    {legend && <ul className="space-y-2 text-sm">
+      {legend.map((l) => <li key={l.label} className="flex items-center gap-2">
+        <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: l.dot }} />
+        <span className="text-muted">{l.label}</span><strong className="ml-auto pl-4 text-ink">{l.value}</strong>
+      </li>)}
+    </ul>}
+  </div>;
+}
+
+function LineChart({ points, height = 120, color = '#4F46E5' }: { points: number[]; height?: number; color?: string }) {
+  const w = 560; const h = height; const pad = 6;
+  const max = Math.max(1, ...points);
+  const step = points.length > 1 ? (w - pad * 2) / (points.length - 1) : 0;
+  const xy = points.map((v, i) => [pad + i * step, h - pad - (v / max) * (h - pad * 2)] as const);
+  const line = xy.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `${line} L${(pad + (points.length - 1) * step).toFixed(1)},${h - pad} L${pad},${h - pad} Z`;
+  return <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Trend chart" preserveAspectRatio="none" style={{ height }}>
+    <path d={area} fill={color} opacity={0.12} />
+    <path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+    {xy.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={3.5} fill={color} stroke="var(--color-surface)" strokeWidth={1.5} />)}
+  </svg>;
+}
+
+function BarChart({ values, labels }: { values: number[]; labels: string[] }) {
+  const max = Math.max(1, ...values);
+  return <div className="flex items-end gap-2" role="img" aria-label="Activity chart" style={{ height: 120 }}>
+    {values.map((v, i) => (
+      <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
+        <div className="w-full max-w-10 rounded-t-md bg-primary/80" style={{ height: Math.max(4, (v / max) * 88) }} title={`${labels[i]}: ${v}`} />
+        <span className="text-[11px] text-muted">{labels[i]}</span>
+      </div>
+    ))}
+  </div>;
+}
+
+// Notification category: the backend may send `category`; otherwise
+// classify from the title/body keywords so the left filter still works.
+function notifCategory(n: any): string {
+  const c = typeof n?.category === 'string' ? n.category.toLowerCase() : '';
+  if (['conversion', 'conversions'].includes(c)) return 'conversion';
+  if (['plan', 'billing', 'payment'].includes(c)) return 'plan';
+  if (['security', 'login'].includes(c)) return 'security';
+  if (['news', 'update', 'announcement'].includes(c)) return 'news';
+  const t = `${n?.title || ''} ${n?.body || ''}`.toLowerCase();
+  if (/convert|download|file|format/.test(t)) return 'conversion';
+  if (/plan|billing|payment|subscription|upgrade/.test(t)) return 'plan';
+  if (/login|security|password|session|sign.?in/.test(t)) return 'security';
+  if (/welcome|news|update|feature|announce/.test(t)) return 'news';
+  return 'all';
+}
+const NOTIF_FILTERS = [
+  { id: 'all', label: 'All Notifications' },
+  { id: 'conversion', label: 'Conversion Alerts' },
+  { id: 'plan', label: 'Plan & Billing' },
+  { id: 'security', label: 'Security Alerts' },
+  { id: 'news', label: 'News & Updates' },
+];
+
+type HistoryRow = {
+  id: string; fileName: string; pair: string; from: string; to: string; status: string;
+  inSize: number | null; outSize: number | null; created: string; createdMs: number;
+  expiresAt: string | null; downloadUrl: string | null;
+};
+function normalizeHistory(j: any): HistoryRow | null {
+  if (!j || typeof j !== 'object') return null;
+  const pair = typeof j.pair_slug === 'string' ? j.pair_slug : (typeof j.pair === 'string' ? j.pair : '');
+  const parts = pair.split('-to-');
+  const from = typeof j.from_slug === 'string' ? j.from_slug : (parts[0] || '');
+  const to = typeof j.to_slug === 'string' ? j.to_slug : (parts[1] || '');
+  // B5: prefer the backend's original filename when it sends one; never
+  // show an internal path (B6) — out_path is never rendered.
+  const fileName = typeof j.original_filename === 'string' && j.original_filename ? j.original_filename
+    : typeof j.file_name === 'string' && j.file_name ? j.file_name
+    : typeof j.out_name === 'string' && j.out_name ? j.out_name
+    : (from && to ? `${from}-to-${to}` : pair || 'Conversion');
+  const createdMs = new Date(j.created_at).getTime();
+  return {
+    id: typeof j.id === 'string' ? j.id : '',
+    fileName, pair, from, to,
+    status: typeof j.status === 'string' ? j.status : '',
+    inSize: numOf(j.in_size), outSize: numOf(j.out_size),
+    created: fmtDateTime(j.created_at), createdMs: Number.isNaN(createdMs) ? 0 : createdMs,
+    expiresAt: typeof j.expires_at === 'string' ? j.expires_at : null,
+    // B2: prefer the backend download_url when present.
+    downloadUrl: typeof j.download_url === 'string' && j.download_url ? j.download_url : null,
+  };
+}
 
 function AccountInner() {
   const params = useSearchParams();
   const router = useRouter();
-  const tab = params.get('tab') || 'overview';
+  const rawTab = params.get('tab') || 'overview';
+  // F1: an invalid ?tab= must never render a blank area — redirect to Overview.
+  const tab = VALID_TABS.has(rawTab) ? rawTab : 'overview';
+  useEffect(() => {
+    if (rawTab !== tab) router.replace('/account?tab=overview', { scroll: false });
+  }, [rawTab, tab, router]);
+
   const [me, setMe] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [history, setHistory] = useState<any[]>([]);
+  const [retentionDays, setRetentionDays] = useState<number | null>(null);
+
+  // History (F2: error state is distinct from empty).
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
+  const [historyPages, setHistoryPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [rangeFilter, setRangeFilter] = useState('30');
+  const [historyPageLoading, setHistoryPageLoading] = useState(false);
+
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [notificationsError, setNotificationsError] = useState(false);
+  const [notifFilter, setNotifFilter] = useState('all');
   const [signingOut, setSigningOut] = useState(false);
   const [sessions, setSessions] = useState<any[]>([]);
+  const [sessionsError, setSessionsError] = useState(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [payments, setPayments] = useState<any[]>([]);
+  const [paymentsError, setPaymentsError] = useState(false);
   const [pendingReqs, setPendingReqs] = useState<any[]>([]);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -38,90 +221,216 @@ function AccountInner() {
   const [deleteTyped, setDeleteTyped] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [marketing, setMarketing] = useState(false);
-  const [currentPw, setCurrentPw] = useState('');
-  const [newPw, setNewPw] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [emailPw, setEmailPw] = useState('');
-  // No "unverified" user state (user order 2026-12-05): no session
-  // exists until the email is verified, so this page only ever shows
-  // a verified user — there is no "Not verified" badge and no resend
-  // button. The Verified badge below shows when the backend requires
-  // verification. Defaults false, so no badge can flash before
-  // /v1/site answers.
-  const [requireVerification, setRequireVerification] = useState(false);
+  const [avatars, setAvatars] = useState<AvatarOption[] | null>(null);
+  const [avatarsError, setAvatarsError] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [settingsSub, setSettingsSub] = useState('profile');
+  const [language, setLanguage] = useState('en');
+  const [region, setRegion] = useState('auto');
+
+  // 2FA state. Endpoints are the user-2FA contract (POST /v1/auth/2fa/*);
+  // every call tolerates a 404 — the backend may not have the endpoints
+  // yet, in which case the card says so instead of breaking the page.
+  const [twoFaEnabled, setTwoFaEnabled] = useState<boolean | null>(null);
+  const [twoFaAvailable, setTwoFaAvailable] = useState(true);
+  const [twoFaSetup, setTwoFaSetup] = useState<{ otpauth_url?: string; qr_data_url?: string; qr_url?: string; secret?: string } | null>(null);
+  const [twoFaCode, setTwoFaCode] = useState('');
+  const [twoFaBusy, setTwoFaBusy] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [twoFaError, setTwoFaError] = useState('');
+
+  // Change password via the existing reset-password OTP flow: FIRST the
+  // email is verified (code sent to the user's email), THEN the new
+  // password applies. No new flow invented.
+  const [pwStep, setPwStep] = useState<'idle' | 'code' | 'new'>('idle');
+  const [pwCode, setPwCode] = useState('');
+  const [pwCodeLength, setPwCodeLength] = useState(8);
+  const [pwResetToken, setPwResetToken] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwInfo, setPwInfo] = useState('');
+  const [pwCooldown, setPwCooldown] = useState(0);
+  useEffect(() => {
+    if (pwCooldown <= 0) return;
+    const t = setTimeout(() => setPwCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [pwCooldown]);
 
   const load = async () => {
     const m = await fetchMe();
     if (!m?.user) { router.replace('/login?next=/account'); return; }
     setMe(m);
     setDisplayName(m.user.display_name || '');
+    setMarketing((m as any)?.user?.marketing_opt_in ?? false);
     setLoading(false);
-    apiFetch('/v1/site').then((d: any) => { if (typeof d?.require_email_verification === 'boolean') setRequireVerification(d.require_email_verification); }).catch(() => {});
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load().catch(() => { setLoadError(true); setLoading(false); }); }, []);
+
+  // Q4: retention is an ADMIN SETTING (history_retention_days) — never
+  // hardcoded here. If /v1/site exposes it, the note below uses it;
+  // otherwise no retention claim is shown at all.
+  useEffect(() => {
+    fetch('/api/v1/site', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (d && typeof d.history_retention_days === 'number') setRetentionDays(d.history_retention_days);
+    }).catch(() => {});
+  }, []);
+
+  const loadHistoryPage = async (page: number, days: string) => {
+    setHistoryPageLoading(true);
+    try {
+      // Q4: the "Last 30 Days" filter queries the backend with days=30;
+      // the backend returns what exists within retention (live 7 days).
+      const q = new URLSearchParams({ page: String(page), page_size: '10' });
+      if (days !== 'all') q.set('days', days);
+      const res = await fetch(`/api/v1/history?${q.toString()}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('history failed');
+      const d = await res.json();
+      const rows = toArray(Array.isArray(d) ? d : (d.jobs ?? d.history))
+        .map(normalizeHistory).filter((r): r is HistoryRow => r !== null)
+        // F5: client-side sort by created_at desc as a guard.
+        .sort((a, b) => b.createdMs - a.createdMs);
+      setHistory(rows);
+      setHistoryTotal(typeof d?.total === 'number' ? d.total : rows.length);
+      setHistoryPages(typeof d?.pages === 'number' && d.pages >= 1 ? d.pages : 1);
+      setHistoryError(false);
+    } catch { setHistoryError(true); }
+    setHistoryLoaded(true);
+    setHistoryPageLoading(false);
+  };
+  // Overview + Usage Stats need a wider window than one conversions page.
+  const loadHistoryStats = async () => {
+    try {
+      const res = await fetch('/api/v1/history?page=1&page_size=100', { credentials: 'include' });
+      if (!res.ok) throw new Error('history failed');
+      const d = await res.json();
+      const rows = toArray(Array.isArray(d) ? d : (d.jobs ?? d.history))
+        .map(normalizeHistory).filter((r): r is HistoryRow => r !== null)
+        .sort((a, b) => b.createdMs - a.createdMs);
+      setHistory(rows);
+      setHistoryTotal(typeof d?.total === 'number' ? d.total : rows.length);
+      setHistoryPages(1);
+      setHistoryError(false);
+    } catch { setHistoryError(true); }
+    setHistoryLoaded(true);
+  };
   useEffect(() => {
     if (!me) return;
-    // Every list is normalized to a real array first: if the API ever
-    // returns an error envelope or a wrapped object instead of a list,
-    // the page shows its friendly empty state — a non-array must never
-    // reach a .map/.filter during render and crash the whole page.
-    fetch('/api/v1/history?limit=50', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) setHistory(toArray(Array.isArray(d) ? d : (d.jobs ?? d.history))); }).catch(() => {});
-    // One fetch gives both the list and the count, so the tab label and
-    // the list can never disagree the way a /v1/me count mixed with a
-    // failed list fetch could. A failed fetch is reported as a load
-    // error, never as "no notifications".
-    fetchNotifications().then((res) => {
-      if (!res) { setNotificationsError(true); return; }
-      setNotifications(res.list);
-      setNotificationsLoaded(true);
-      setNotificationsError(false);
-    });
-    fetch('/api/v1/auth/sessions', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) setSessions(toArray(d.sessions)); }).catch(() => {});
-    fetch('/api/v1/payments/history', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => { if (d) { setPayments(toArray(Array.isArray(d) ? d : d.payments)); setPendingReqs(toArray(d.requests).filter((x: any) => x && typeof x === 'object' && x.status === 'pending')); } }).catch(() => {});
-  }, [me]);
-
-  // The list is fetched once when the account loads; if that fetch
-  // failed (backend asleep) the tab would wrongly say "no
-  // notifications" while the header still shows an unread count.
-  // Re-fetch when the tab opens so the list and the count agree.
+    if (tab === 'conversions') void loadHistoryPage(historyPage, rangeFilter);
+    else if (!historyLoaded) void loadHistoryStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, tab]);
   useEffect(() => {
-    if (tab !== 'notifications') return;
+    if (!me || tab !== 'conversions') return;
+    void loadHistoryPage(1, rangeFilter);
+    setHistoryPage(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rangeFilter]);
+
+  useEffect(() => {
+    if (!me) return;
     fetchNotifications().then((res) => {
       if (!res) { setNotificationsError(true); return; }
       setNotifications(res.list);
       setNotificationsLoaded(true);
       setNotificationsError(false);
     });
-  }, [tab]);
+    fetch('/api/v1/auth/sessions', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (d) { setSessions(toArray(d.sessions)); setSessionsLoaded(true); }
+      else { setSessionsError(true); setSessionsLoaded(true); }
+    }).catch(() => { setSessionsError(true); setSessionsLoaded(true); });
+    fetch('/api/v1/payments/history', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => {
+      if (d) {
+        const reqs = toArray(d.requests);
+        setPayments(toArray(Array.isArray(d) ? d : d.payments));
+        setPendingReqs(reqs.filter((x: any) => x && typeof x === 'object' && x.status === 'pending'));
+      } else setPaymentsError(true);
+    }).catch(() => setPaymentsError(true));
+    fetchAvatars().then((list) => {
+      if (list === null) { setAvatarsError(true); setAvatars([]); }
+      else setAvatars(list);
+    });
+    // 2FA status — 404 means the endpoints are not live yet.
+    fetch('/api/v1/auth/2fa/status', { credentials: 'include' }).then((r) => {
+      if (r.status === 404) { setTwoFaAvailable(false); return null; }
+      return r.ok ? r.json() : null;
+    }).then((d) => { if (d && typeof d.enabled === 'boolean') setTwoFaEnabled(d.enabled); }).catch(() => { setTwoFaAvailable(false); });
+  }, [me]);
+  useEffect(() => {
+    if (tab !== 'notifications' || !me) return;
+    fetchNotifications().then((res) => {
+      if (!res) { setNotificationsError(true); return; }
+      setNotifications(res.list);
+      setNotificationsLoaded(true);
+      setNotificationsError(false);
+    });
+  }, [tab, me]);
 
   const setTab = (t: string) => router.replace(`/account?tab=${t}`, { scroll: false });
   const user = me?.user;
-  // The unread count comes from the notifications list once it has
-  // loaded (the list endpoint returns the count from the same query as
-  // the list, so the two can never disagree). Until then, fall back to
-  // the /v1/me count — but never show a "(1)" next to an empty list.
   const unreadCount = notificationsLoaded
     ? notifications.filter((n: any) => n && !n.read).length
     : (me?.unread_notifications || 0);
   const resetsIn = me?.usage?.resets_at ? Math.max(0, new Date(me.usage.resets_at).getTime() - Date.now()) : null;
   const resetsText = resetsIn == null ? '' : `${Math.floor(resetsIn / 3600000)}h ${Math.floor((resetsIn % 3600000) / 60000)}m`;
+  const planId = (user?.plan || 'free').toLowerCase();
+  const planLabel = PLAN_LABELS[planId] || planId;
+  const isHighestPlan = planId === HIGHEST_PLAN;
+  const dailyLimit = me?.usage?.limit ?? (planId === 'pro' ? 2000 : planId === 'basic' ? 100 : 25);
+  const usedToday = me?.usage?.used ?? 0;
+  const usedPct = dailyLimit > 0 ? (usedToday / dailyLimit) * 100 : 0;
+
+  // --- derived stats (all from OUR history, in conversion counts / MB) ---
+  const stats = useMemo(() => {
+    const total = historyTotal || history.length;
+    const done = history.filter((h) => h.status === 'done');
+    const dataBytes = history.reduce((s, h) => s + (h.inSize || 0), 0);
+    const days: { label: string; key: string }[] = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      days.push({ label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), key: d.toDateString() });
+    }
+    const perDay = days.map(({ key }) => history.filter((h) => new Date(h.createdMs).toDateString() === key).length);
+    const mbPerDay = days.map(({ key }) => history.filter((h) => new Date(h.createdMs).toDateString() === key).reduce((s, h) => s + (h.inSize || 0), 0) / (1024 * 1024));
+    const fmtCounts: Record<string, number> = {};
+    history.forEach((h) => { if (h.to) fmtCounts[h.to.toUpperCase()] = (fmtCounts[h.to.toUpperCase()] || 0) + 1; });
+    const fmtTotal = Object.values(fmtCounts).reduce((a, b) => a + b, 0) || 1;
+    const popular = Object.entries(fmtCounts).sort((a, b) => b[1] - a[1]).slice(0, 4)
+      .map(([f, n]) => ({ format: f, share: Math.round((n / fmtTotal) * 100) }));
+    const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const perWeekday = weekDays.map((_, i) => history.filter((h) => new Date(h.createdMs).getDay() === i).length);
+    return { total, doneCount: done.length, dataBytes, perDay, mbPerDay, dayLabels: days.map((d) => d.label), popular, perWeekday, weekDays };
+  }, [history, historyTotal]);
+
+  const filteredHistory = history.filter((h) => statusFilter === 'all' || h.status === statusFilter);
+  const downloadExpired = (r: HistoryRow) => {
+    if (!r.expiresAt) return false;
+    const t = new Date(r.expiresAt).getTime();
+    return !Number.isNaN(t) && t < Date.now();
+  };
+  const downloadHref = (r: HistoryRow) => r.downloadUrl || `/api/v1/jobs/${r.id}/download`;
 
   const markAllRead = async () => {
     try { await apiFetch('/v1/notifications/read-all', { method: 'POST' }); setNotifications((n) => n.map((x) => ({ ...x, read: true }))); setMe((m) => (m ? { ...m, unread_notifications: 0 } : m)); setToast('All notifications marked as read.'); } catch { setToast('Could not update notifications.'); }
-  };
-  const changePassword = async () => {
-    try { await apiFetch('/v1/auth/change-password', { method: 'POST', body: { current_password: currentPw, new_password: newPw } }); setCurrentPw(''); setNewPw(''); setToast('Password changed. All other sessions were signed out.'); }
-    catch (e: any) { setToast(e?.message || 'Could not change the password.'); }
   };
   const changeEmail = async () => {
     try { const res: any = await apiFetch('/v1/auth/change-email', { method: 'POST', body: { new_email: newEmail, password: emailPw } }); setToast(res?.message || 'Your email has been changed.'); setNewEmail(''); setEmailPw(''); load(); }
     catch (e: any) { setToast(e?.message || 'Could not change the email.'); }
   };
   const revokeSession = async (id: string) => {
-    try { await apiFetch(`/v1/auth/sessions/${id}`, { method: 'DELETE' }); setSessions((s) => s.filter((x) => x.id !== id)); } catch { setToast('Could not revoke that session.'); }
+    try { await apiFetch(`/v1/auth/sessions/${id}`, { method: 'DELETE' }); setSessions((s) => s.filter((x) => x.id !== id)); setToast('Session revoked.'); } catch { setToast('Could not revoke that session.'); }
   };
   const revokeOthers = async () => {
-    try { await apiFetch('/v1/auth/sessions/revoke-others', { method: 'POST', body: {} }); setSessions((s) => s.slice(0, 1)); setToast('All other sessions signed out.'); } catch { setToast('Could not sign out other sessions.'); }
+    try {
+      await apiFetch('/v1/auth/sessions/revoke-others', { method: 'POST', body: {} });
+      // F16: keep the CURRENT session (flagged `current` by the backend),
+      // never assume sessions[0] is the current one.
+      setSessions((s) => s.filter((x) => x.current));
+      setToast('All other sessions signed out.');
+    } catch { setToast('Could not sign out other sessions.'); }
   };
   const exportData = async () => {
     try {
@@ -133,8 +442,18 @@ function AccountInner() {
     } catch { setToast('Export is not available right now.'); }
   };
   const saveSettings = async () => {
-    try { await apiFetch('/v1/me', { method: 'PATCH', body: { display_name: displayName, marketing_emails: marketing } }); setToast('Settings saved.'); load(); }
+    if (!displayName.trim()) { setToast('Display name cannot be blank.'); return; }
+    try { await apiFetch('/v1/me', { method: 'PATCH', body: { display_name: displayName.trim(), marketing_emails: marketing } }); setToast('Settings saved.'); load(); }
     catch (e: any) { setToast(e?.message || 'Could not save settings.'); }
+  };
+  const pickAvatar = async (key: string) => {
+    setAvatarSaving(true);
+    try {
+      await apiFetch('/v1/me', { method: 'PATCH', body: { avatar_key: key } });
+      setToast('Avatar updated.');
+      load();
+    } catch (e: any) { setToast(e?.message || 'Could not update your avatar.'); }
+    setAvatarSaving(false);
   };
   const deleteAccount = async () => {
     if (deleteTyped !== 'DELETE') { setToast('Type DELETE to confirm.'); return; }
@@ -150,167 +469,368 @@ function AccountInner() {
   const signOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
-    // The free backend sleeps when idle: awaiting the logout call can
-    // take up to a minute, during which the first click looked dead.
-    // Fire it, but never make the user wait more than 5s — the local
-    // sign-out happens regardless.
     const logout = apiFetch('/v1/auth/logout', { method: 'POST' }).catch(() => {});
     await Promise.race([logout, new Promise((r) => setTimeout(r, 5000))]);
     router.push('/');
     router.refresh();
   };
 
-  if (loading) return <Container className="py-10"><p className="text-muted">Loading your account…</p></Container>;
-  if (!user) return null;
+  // ---- 2FA ----
+  const startTwoFaSetup = async () => {
+    setTwoFaBusy(true); setTwoFaError('');
+    try {
+      const res: any = await apiFetch('/v1/auth/2fa/setup', { method: 'POST', body: {} });
+      if (!res?.otpauth_url && !res?.qr_data_url && !res?.qr_url) throw new Error('Two-factor setup did not return a code. Please try again.');
+      setTwoFaSetup({ otpauth_url: res.otpauth_url, qr_data_url: res.qr_data_url, qr_url: res.qr_url, secret: res.secret });
+    } catch (e: any) { setTwoFaError(e?.message || 'Could not start two-factor setup.'); }
+    setTwoFaBusy(false);
+  };
+  const verifyTwoFa = async () => {
+    if (!/^\d{6}$/.test(twoFaCode.trim())) { setTwoFaError('Enter the 6-digit code from your authenticator app.'); return; }
+    setTwoFaBusy(true); setTwoFaError('');
+    try {
+      const res: any = await apiFetch('/v1/auth/2fa/verify', { method: 'POST', body: { code: twoFaCode.trim() } });
+      const codes = toArray(res?.recovery_codes);
+      if (codes.length === 0) throw new Error('Two-factor was enabled, but no recovery codes were returned. Contact support.');
+      setRecoveryCodes(codes.map(String));
+      setTwoFaEnabled(true);
+      setTwoFaSetup(null);
+      setTwoFaCode('');
+      setToast('Two-factor authentication enabled. Save your recovery codes.');
+    } catch (e: any) { setTwoFaError(e?.message || 'That code did not work. Check it and try again.'); }
+    setTwoFaBusy(false);
+  };
+  const disableTwoFa = async () => {
+    setTwoFaBusy(true); setTwoFaError('');
+    try {
+      await apiFetch('/v1/auth/2fa/disable', { method: 'POST', body: {} });
+      setTwoFaEnabled(false); setRecoveryCodes(null); setToast('Two-factor authentication disabled.');
+    } catch (e: any) { setTwoFaError(e?.message || 'Could not disable two-factor authentication.'); }
+    setTwoFaBusy(false);
+  };
+  const regenerateRecoveryCodes = async () => {
+    setTwoFaBusy(true); setTwoFaError('');
+    try {
+      const res: any = await apiFetch('/v1/auth/2fa/recovery-codes/regenerate', { method: 'POST', body: {} });
+      const codes = toArray(res?.recovery_codes);
+      if (codes.length === 0) throw new Error('No recovery codes were returned. Please try again.');
+      setRecoveryCodes(codes.map(String));
+      setToast('New recovery codes generated. The old ones no longer work.');
+    } catch (e: any) { setTwoFaError(e?.message || 'Could not generate new recovery codes.'); }
+    setTwoFaBusy(false);
+  };
+  // Recovery codes txt (Vercel-style): email + provider + date + codes.
+  // Built client-side from the codes the backend returned on enable.
+  const downloadRecoveryCodes = () => {
+    if (!recoveryCodes || !user) return;
+    const lines = [
+      'Quick IMG Convert — Two-Factor Authentication Recovery Codes',
+      '',
+      `Account: ${user.email}`,
+      `Provider: Quick IMG Convert`,
+      `Generated: ${new Date().toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`,
+      '',
+      'Keep these codes somewhere safe. Each code can be used once if you lose access to your authenticator app.',
+      '',
+      ...recoveryCodes,
+      '',
+      'If you lose these codes and your authenticator, contact support to recover your account.',
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'quick-img-convert-recovery-codes.txt'; a.click(); URL.revokeObjectURL(url);
+  };
 
-  // History rows are normalized before render: a null item, a field of
-  // the wrong type, or a bad date shows a dash — it can never throw while
-  // the table renders (rendering a non-string object as a React child, or
-  // dividing by a non-number size, used to be able to crash this tab).
-  const historyText = (v: unknown): string => (typeof v === 'string' && v ? v : typeof v === 'number' ? String(v) : '—');
-  const historyNum = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const historyDate = (v: unknown): string => {
-    if (typeof v !== 'string' && typeof v !== 'number') return '—';
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  // ---- Change password (existing reset-password OTP flow) ----
+  const sendPwCode = async () => {
+    if (!user?.email) return;
+    setPwBusy(true); setPwError(''); setPwInfo('');
+    try {
+      const res: any = await apiFetch('/v1/auth/forgot-password', { method: 'POST', body: { email: user.email } });
+      setPwCodeLength(toCodeLength(res?.code_length, 8));
+      setPwInfo(res?.message || `We sent a code to ${user.email}. Check your inbox (and spam folder).`);
+      setPwCode('');
+      setPwStep('code');
+      setPwCooldown(60);
+    } catch (e: any) { setPwError(e?.message || 'Could not send the verification code.'); }
+    setPwBusy(false);
   };
-  const filteredHistory = history.filter((h) => h && typeof h === 'object' && (statusFilter === 'all' || (typeof h.status === 'string' ? h.status : '') === statusFilter));
-  const pageSize = 10;
-  const pageItems = filteredHistory.slice((historyPage - 1) * pageSize, historyPage * pageSize);
-  const pageRows = pageItems.map((h: any) => ({
-    id: typeof h.id === 'string' ? h.id : '',
-    pair: historyText(h.pair_slug ?? h.pair),
-    status: typeof h.status === 'string' ? h.status : '',
-    inSize: historyNum(h.in_size),
-    outSize: historyNum(h.out_size),
-    created: historyDate(h.created_at),
-    expiresAt: typeof h.expires_at === 'string' ? h.expires_at : null,
-  }));
-  const totalPages = Math.max(1, Math.ceil(filteredHistory.length / pageSize));
-  // A download is expired only when the job finished AND its download
-  // window has passed. A job that is still queued must never say
-  // "Expired" — it has not even produced a download yet.
-  const downloadExpired = (r: { expiresAt: string | null }) => {
-    if (!r.expiresAt) return false;
-    const t = new Date(r.expiresAt).getTime();
-    return !Number.isNaN(t) && t < Date.now();
+  const verifyPwCode = async () => {
+    if (!new RegExp(`^\\d{${pwCodeLength}}$`).test(pwCode.trim())) { setPwError(`Enter the ${pwCodeLength}-digit code.`); return; }
+    setPwBusy(true); setPwError('');
+    try {
+      const res: any = await apiFetch('/v1/auth/verify-reset-otp', { method: 'POST', body: { email: user?.email, code: pwCode.trim() } });
+      if (!res?.reset_token) throw new Error('That code did not work. Check it and try again.');
+      setPwResetToken(res.reset_token);
+      setPwStep('new');
+    } catch (e: any) { setPwError(e?.message || 'That code did not work. Check it and try again.'); }
+    setPwBusy(false);
   };
+  const applyNewPassword = async () => {
+    if (pwNew.length < 8) { setPwError('Password must be at least 8 characters.'); return; }
+    if (pwNew !== pwConfirm) { setPwError('Passwords do not match.'); return; }
+    setPwBusy(true); setPwError('');
+    try {
+      await apiFetch('/v1/auth/reset-password', { method: 'POST', body: { token: pwResetToken, password: pwNew } });
+      setToast('Password changed. Please sign in again.');
+      router.push('/login?reset=done');
+    } catch (e: any) { setPwError(e?.message || 'Could not change the password.'); }
+    setPwBusy(false);
+  };
+
+  if (loading) return <Container className="py-10"><p className="text-muted">Loading your account…</p></Container>;
+  if (loadError || !user) return <Container className="py-10">
+    <Card className="p-6"><h1 className="text-lg font-bold text-ink">Could not load your account</h1>
+    <p className="mt-1 text-sm text-muted">Check your connection and try again.</p>
+    <div className="mt-4 flex gap-2"><Button onClick={() => { setLoading(true); setLoadError(false); load(); }}>Retry</Button><Link href="/login" className="rounded-card bg-soft px-5 py-2.5 text-sm font-semibold text-ink">Sign in</Link></div></Card>
+  </Container>;
+
+  const planFeatures = [
+    `${dailyLimit} conversions per day`,
+    planId === 'free' ? 'Conversion history' : 'Conversion history + priority support',
+    planId === 'pro' ? 'Priority conversions' : planId === 'basic' ? 'No ads' : 'Ads supported',
+    planId !== 'free' ? 'No ads' : 'Free plan',
+  ];
+  const currentSession = sessions.find((s: any) => s.current);
+  const loginActivity = sessionsLoaded ? sessions : [];
+  const notifCounts: Record<string, number> = {};
+  notifications.forEach((n: any) => { const c = notifCategory(n); notifCounts[c] = (notifCounts[c] || 0) + 1; });
+  const filteredNotifs = notifFilter === 'all' ? notifications : notifications.filter((n: any) => notifCategory(n) === notifFilter);
 
   return <Container className="py-10">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-extrabold text-ink">My account</h1>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-3xl font-extrabold text-ink">My Account</h1>
+        <p className="mt-1 text-sm text-muted">Manage your account, view usage and keep track of your activity.</p>
+      </div>
       <Button variant="secondary" onClick={signOut} loading={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</Button>
     </div>
-    {me?.grace_banner && <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 dark:bg-amber-950 p-4 text-sm"><p className="font-bold text-ink">Payment past due</p><p className="mt-1 text-muted">{me.grace_banner}</p></div>}
-    <div className="mt-6 grid gap-6 lg:grid-cols-[240px_1fr]">
-      <div className="lg:sticky lg:top-20 lg:self-start">
-        <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-              className={`min-h-[44px] whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${tab === t.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
-              {t.label}{t.id === 'notifications' && unreadCount ? ` (${unreadCount})` : ''}
-            </button>
-          ))}
-        </div>
-      </div>
-      <ErrorBoundary key={tab}>
-      <div>
-        {tab === 'overview' && (
-          <div className="space-y-4">
-            <Card className="flex flex-wrap items-center gap-4 p-6">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-2xl font-bold text-white">{(user.display_name || user.email)[0].toUpperCase()}</span>
+    {me?.grace_banner && <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4 text-sm dark:bg-amber-950"><p className="font-bold text-ink">Payment past due</p><p className="mt-1 text-muted">{typeof me.grace_banner === 'string' ? me.grace_banner : (me.grace_banner.message || 'Your subscription payment is past due. Update your payment details to keep your plan.')}</p></div>}
+    <div className="mt-6">
+      <Tabs tabs={TABS.map((t) => ({ id: t.id, label: t.id === 'notifications' && unreadCount ? `${t.label} (${unreadCount})` : t.label }))} value={tab} onChange={setTab} />
+    </div>
+    <ErrorBoundary key={tab}>
+    <div className="mt-6">
+      {tab === 'overview' && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="p-6 lg:col-span-2">
+            <div className="flex flex-wrap items-center gap-4">
+              <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={72} />
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-ink">{user.display_name || 'Account'}</h2>
-                <p className="truncate text-sm text-muted">{user.email} {requireVerification && user.email_verified_at && <Badge tone="success">Verified</Badge>}</p>
-                <p className="text-xs text-muted">Member since {new Date(user.created_at).toLocaleDateString()}</p>
+                <p className="truncate text-sm text-muted">{user.email}</p>
+                <p className="text-xs text-muted">Member since {fmtDate(user.created_at)}</p>
               </div>
-            </Card>
-            <Card className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-ink">Plan: <Badge tone="primary">{user.plan}</Badge></h3>
-                <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Upgrade</Link>
-              </div>
-              {me?.usage && <div className="mt-4"><Progress value={me.usage.used} max={me.usage.limit} label={`${me.usage.used} of ${me.usage.limit} conversions used today${resetsText ? ` · resets in ${resetsText}` : ''}`} /></div>}
-            </Card>
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Last 5 conversions</h3>
-              {history.length === 0 ? <p className="mt-2 text-sm text-muted">No conversions yet. Convert a file and it will show up here.</p> : (
-                <ul className="mt-2 space-y-1 text-sm">{history.slice(0, 5).map((h: any, i: number) => (
-                  <li key={typeof h.id === 'string' ? h.id : i} className="flex justify-between gap-2"><span className="text-muted">{historyText(h.pair_slug ?? h.pair)} · {historyText(h.status)}</span>{typeof h.id === 'string' && h.id && h.status === 'done' && <a href={`/api/v1/jobs/${h.id}/download`} className="font-semibold text-primary">Re-download</a>}</li>
-                ))}</ul>
-              )}
-              <p className="mt-3 text-sm text-muted">Unread notifications: <strong className="text-ink">{unreadCount}</strong></p>
-            </Card>
-          </div>
-        )}
-        {tab === 'conversions' && (
-          <Card className="p-6">
-            <div className="flex flex-wrap gap-2">
-              <Select label="Status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setHistoryPage(1); }}>
-                <option value="all">All statuses</option><option value="done">Done</option><option value="failed">Failed</option><option value="converting">Converting</option>
-              </Select>
+              <Button variant="secondary" onClick={() => setTab('settings')}>Edit Profile</Button>
             </div>
-            <p className="mt-2 text-xs text-muted">Conversions are kept for 90 days. Downloads expire 24 hours after conversion.</p>
-            {pageRows.length === 0 ? <p className="mt-4 text-sm text-muted">No conversions match. Try a different filter, or convert your first file.</p> : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead><tr className="border-b border-line text-muted"><th className="py-2">Conversion</th><th>Status</th><th>Size</th><th>Savings</th><th>Time</th><th></th></tr></thead>
+            <div className="mt-6 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-card bg-soft p-4">
+                <p className="text-2xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
+                <p className="text-xs font-semibold text-muted">Total Conversions</p>
+              </div>
+              <div className="rounded-card bg-soft p-4">
+                <p className="text-2xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
+                <p className="text-xs font-semibold text-muted">Data Processed</p>
+              </div>
+              <div className="rounded-card bg-soft p-4">
+                <p className="text-2xl font-extrabold text-ink">{planLabel} Plan</p>
+                <p className="text-xs font-semibold text-muted"><Badge tone="success">Active</Badge></p>
+              </div>
+            </div>
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Usage Overview</h3>
+            <div className="mt-4">
+              <Donut pct={usedPct} centerTop={`${clampPct(usedPct)}%`} centerBottom="of daily limit"
+                legend={[
+                  { label: 'Used', value: `${usedToday} conversions`, dot: '#4F46E5' },
+                  { label: 'Remaining', value: `${Math.max(0, dailyLimit - usedToday)} conversions`, dot: '#E2E8F0' },
+                ]} />
+              <p className="mt-3 text-sm text-muted">{usedToday} of {dailyLimit} used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
+              <div className="mt-4"><Progress value={usedToday} max={dailyLimit} label="" /></div>
+            </div>
+          </Card>
+          <Card className="p-6 lg:col-span-2">
+            <h3 className="font-bold text-ink">Your Plan</h3>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-xl font-extrabold text-ink">{planLabel} Plan</span>
+              <Badge tone="success">Active</Badge>
+            </div>
+            <p className="mt-1 text-sm text-muted">{dailyLimit} conversions per day{planId !== 'free' ? ' · no ads' : ''}.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {!isHighestPlan && <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Manage Plan</Link>}
+              {isHighestPlan && <span className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-muted">Highest plan</span>}
+              <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
+            </div>
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Account Security</h3>
+            <p className="mt-2 text-sm text-muted">
+              {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
+              {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
+            </p>
+            <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security →</Button>
+          </Card>
+          <Card className="p-6 lg:col-span-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-ink">Recent Conversions</h3>
+              <Button variant="ghost" onClick={() => setTab('conversions')}>View All →</Button>
+            </div>
+            {historyError ? (
+              <p className="mt-3 text-sm text-muted">Could not load your conversions — check your connection and try again.</p>
+            ) : history.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">No conversions yet. Convert a file and it will show up here.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {history.slice(0, 5).map((h) => (
+                  <li key={h.id} className="flex items-center gap-3">
+                    <FileTile pair={h.pair} from={h.from} to={h.to} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{h.fileName}</p>
+                      <p className="text-xs text-muted">{h.from ? `${h.from.toUpperCase()} → ${h.to.toUpperCase()}` : h.pair} · {h.created}</p>
+                    </div>
+                    {h.status === 'done' && h.id && !downloadExpired(h) ? (
+                      <a href={downloadHref(h)} className="shrink-0 rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
+                    ) : h.status === 'done' ? (
+                      <span className="shrink-0 text-xs text-muted">Expired</span>
+                    ) : (
+                      <Badge tone="soft">{h.status || '—'}</Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Need Help?</h3>
+            <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
+            <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support →</Button>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'conversions' && (
+        <Card className="p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink">Conversion History</h2>
+              <p className="text-sm text-muted">Track all your conversions and download files.</p>
+            </div>
+            <Select label="" value={rangeFilter} onChange={(e) => setRangeFilter(e.target.value)}>
+              <option value="30">Last 30 Days</option>
+              <option value="7">Last 7 Days</option>
+              <option value="all">All Time</option>
+            </Select>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Select label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="done">Completed</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="converting">Converting</option>
+            </Select>
+          </div>
+          {retentionDays != null && (
+            <p className="mt-3 text-xs text-muted">Conversion history is kept for {retentionDays} days. Downloads expire 24 hours after conversion.</p>
+          )}
+          {historyError ? (
+            <div className="mt-4 rounded-card border border-danger/40 bg-red-50 p-4 text-sm dark:bg-red-950">
+              <p className="font-bold text-ink">Could not load your conversion history</p>
+              <p className="mt-1 text-muted">Check your connection and try again.</p>
+              <Button variant="secondary" className="mt-3" onClick={() => void loadHistoryPage(historyPage, rangeFilter)}>Retry</Button>
+            </div>
+          ) : !historyLoaded || historyPageLoading ? (
+            <p className="mt-4 text-sm text-muted">Loading conversions…</p>
+          ) : filteredHistory.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No conversions match. Try a different filter, or convert your first file.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead><tr className="border-b border-line text-muted"><th className="py-2">File Name</th><th>Format</th><th>Converted On</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {filteredHistory.map((r) => (
+                    <tr key={r.id} className="border-b border-line">
+                      <td className="py-2.5"><span className="flex items-center gap-2.5"><FileTile pair={r.pair} from={r.from} to={r.to} /><span className="min-w-0 truncate font-semibold text-ink">{r.fileName}</span></span></td>
+                      <td className="text-muted">{r.from && r.to ? `${r.from.toUpperCase()} → ${r.to.toUpperCase()}` : r.pair || '—'}</td>
+                      <td className="text-muted">{r.created}</td>
+                      <td><Badge tone={r.status === 'done' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'cancelled' ? 'warn' : 'soft'}>{r.status === 'done' ? 'Completed' : r.status || '—'}</Badge></td>
+                      <td>
+                        {r.status === 'done' && r.id && !downloadExpired(r) ? (
+                          <a href={downloadHref(r)} className="rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
+                        ) : r.status === 'done' ? (
+                          <span className="text-xs text-muted">Download expired</span>
+                        ) : r.status === 'failed' ? (
+                          <span className="text-xs text-muted">Failed</span>
+                        ) : r.status === 'cancelled' ? (
+                          <span className="text-xs text-muted">Cancelled</span>
+                        ) : (
+                          <span className="text-xs text-muted">Waiting…</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-4 flex items-center gap-2">
+                <Button variant="secondary" disabled={historyPage <= 1} onClick={() => { const p = historyPage - 1; setHistoryPage(p); void loadHistoryPage(p, rangeFilter); }}>Previous</Button>
+                <span className="text-sm text-muted">Page {historyPage} of {historyPages}</span>
+                <Button variant="secondary" disabled={historyPage >= historyPages} onClick={() => { const p = historyPage + 1; setHistoryPage(p); void loadHistoryPage(p, rangeFilter); }}>Next</Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {tab === 'plan' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-ink">Current Plan: {planLabel} Plan</h3>
+              <Badge tone="success">Active</Badge>
+            </div>
+            <p className="mt-1 text-sm text-muted">
+              {PLAN_PRICES[planId] ? `${PLAN_PRICES[planId]}/month` : ''} · {dailyLimit} conversions per day
+              {me?.subscription?.current_period_end ? ` · next billing ${fmtDate(me.subscription.current_period_end)}` : ''}
+            </p>
+            <ul className="mt-4 space-y-2 text-sm text-muted">
+              {planFeatures.map((f) => <li key={f} className="flex items-center gap-2"><span aria-hidden className="text-success">✓</span>{f}</li>)}
+            </ul>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {!isHighestPlan && <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Upgrade Plan</Link>}
+              <Link href="/pricing" className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Change Plan</Link>
+              {me?.subscription?.status === 'active' && !me.subscription.cancel_at_period_end && (
+                <Button variant="secondary" onClick={() => setCancelConfirm(true)}>Cancel subscription</Button>
+              )}
+            </div>
+            {me?.subscription?.cancel_at_period_end && <p className="mt-3 text-sm font-semibold text-warn">Cancels at period end.</p>}
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Payment History</h3>
+            {paymentsError ? (
+              <p className="mt-2 text-sm text-muted">Could not load your payment history — check your connection and try again.</p>
+            ) : payments.length === 0 && pendingReqs.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">No payments yet.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead><tr className="border-b border-line text-muted"><th className="py-2">Date</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead>
                   <tbody>
-                    {pageRows.map((r, i) => (
-                      <tr key={r.id || i} className="border-b border-line">
-                        <td className="py-2.5 font-semibold text-ink">{r.pair}</td>
-                        <td><Badge tone={r.status === 'done' ? 'success' : r.status === 'failed' ? 'danger' : 'soft'}>{r.status || '—'}</Badge></td>
-                        <td className="text-muted">{r.inSize != null ? formatBytes(r.inSize) : '—'}{r.outSize != null ? ` → ${formatBytes(r.outSize)}` : ''}</td>
-                        <td className="text-muted">{r.inSize != null && r.inSize > 0 && r.outSize != null ? `${Math.round((1 - r.outSize / r.inSize) * 100)}%` : '—'}</td>
-                        <td className="text-muted">{r.created}</td>
-                        <td>
-                          {r.status === 'done' && r.id && !downloadExpired(r) ? (
-                            <a href={`/api/v1/jobs/${r.id}/download`} className="font-semibold text-primary">Re-download</a>
-                          ) : r.status === 'done' ? (
-                            <span className="text-muted">Expired</span>
-                          ) : r.status === 'queued' || r.status === 'running' || r.status === 'converting' ? (
-                            <span className="text-muted">Waiting…</span>
-                          ) : r.status === 'failed' ? (
-                            <span className="text-muted">Failed</span>
-                          ) : r.status === 'cancelled' ? (
-                            <span className="text-muted">Cancelled</span>
-                          ) : (
-                            <span className="text-muted">—</span>
-                          )}
-                        </td>
+                    {[...payments, ...pendingReqs].slice(0, 20).map((p: any, i: number) => (
+                      <tr key={p.id || i} className="border-b border-line">
+                        <td className="py-2.5 text-muted">{fmtDate(p.created_at)}</td>
+                        <td className="font-semibold text-ink">{PLAN_LABELS[String(p.plan_id || p.plan || '').toLowerCase()] || textOf(p.plan_id || p.plan)}</td>
+                        <td className="text-muted">{p.display_amount || (typeof p.amount_cents === 'number' ? `$${(p.amount_cents / 100).toFixed(2)}` : '—')}</td>
+                        <td><Badge tone={p.status === 'approved' || p.status === 'paid' ? 'success' : p.status === 'pending' ? 'warn' : 'soft'}>{textOf(p.status)}</Badge></td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <div className="mt-4 flex items-center gap-2">
-                  <Button variant="secondary" disabled={historyPage <= 1} onClick={() => setHistoryPage((p) => p - 1)}>Previous</Button>
-                  <span className="text-sm text-muted">Page {historyPage} of {totalPages}</span>
-                  <Button variant="secondary" disabled={historyPage >= totalPages} onClick={() => setHistoryPage((p) => p + 1)}>Next</Button>
-                </div>
               </div>
             )}
-          </Card>
-        )}
-        {tab === 'plan' && (
-          <div className="space-y-4">
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Current plan: {user.plan}</h3>
-              {me?.subscription ? (
-                <div className="mt-3 space-y-1 text-sm text-muted">
-                  <p>Provider: <strong className="text-ink">{me.subscription.provider_key || me.subscription.provider || '—'}</strong></p>
-                  <p>Status: <Badge tone={me.subscription.status === 'active' ? 'success' : 'warn'}>{me.subscription.status}</Badge></p>
-                  <p>Current period ends: {me.subscription.current_period_end ? new Date(me.subscription.current_period_end).toLocaleDateString() : '—'}</p>
-                  {me.subscription.cancel_at_period_end && <p className="font-semibold text-warn">Cancels at period end.</p>}
-                </div>
-              ) : <p className="mt-2 text-sm text-muted">You are on the free plan.</p>}
-              <div className="mt-4 flex gap-2">
-                <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Change plan</Link>
-                {me?.subscription?.status === 'active' && !me.subscription.cancel_at_period_end && <Button variant="secondary" onClick={() => setCancelConfirm(true)}>Cancel subscription</Button>}
-              </div>
-            </Card>
             {pendingReqs.length > 0 && (
-              <Card className="p-6">
-                <h3 className="font-bold text-ink">Pending payments</h3>
+              <div className="mt-4">
+                <h4 className="font-bold text-ink">Pending payments</h4>
                 <ul className="mt-2 space-y-2 text-sm">
                   {pendingReqs.map((r: any) => (
                     <li key={r.id} className="flex items-center justify-between gap-2">
@@ -319,110 +839,432 @@ function AccountInner() {
                     </li>
                   ))}
                 </ul>
-              </Card>
+              </div>
             )}
+          </Card>
+          <Card className="p-6 lg:col-span-2">
+            <h3 className="font-bold text-ink">Payment Methods</h3>
+            <p className="mt-1 text-sm text-muted">
+              We do not store cards. Payments are manual — JazzCash, EasyPaisa, local bank transfer or USDT — plus Paddle and Lemon Squeezy at checkout. Your payment requests and their status are listed above.
+            </p>
+            <Link href="/pricing" className="mt-3 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Manage Payment Methods →</Link>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'usage' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink">Usage Statistics</h2>
+              <p className="text-sm text-muted">Track your usage and conversion activity.</p>
+            </div>
+            <Badge tone="soft">Last 14 days</Badge>
+          </div>
+          {historyError ? (
+            <Card className="p-6"><p className="text-sm text-muted">Could not load your usage — check your connection and try again.</p>
+              <Button variant="secondary" className="mt-3" onClick={() => void loadHistoryStats()}>Retry</Button></Card>
+          ) : (
+            <>
+              <div className="grid gap-4 lg:grid-cols-3">
+                <Card className="p-6">
+                  <h3 className="font-bold text-ink">Total Converting</h3>
+                  <p className="mt-1 text-3xl font-extrabold text-ink">{stats.total}</p>
+                  <p className="text-xs text-muted">conversions · {stats.doneCount} completed</p>
+                  <div className="mt-4"><LineChart points={stats.perDay} /></div>
+                  <p className="mt-2 flex justify-between text-[11px] text-muted"><span>{stats.dayLabels[0]}</span><span>{stats.dayLabels[stats.dayLabels.length - 1]}</span></p>
+                </Card>
+                <Card className="p-6">
+                  <h3 className="font-bold text-ink">Data Processed</h3>
+                  <p className="mt-1 text-3xl font-extrabold text-ink">{formatMB(stats.dataBytes)}</p>
+                  <p className="text-xs text-muted">in MB — not GB</p>
+                  <div className="mt-4"><LineChart points={stats.mbPerDay} color="#0891B2" /></div>
+                  <p className="mt-2 flex justify-between text-[11px] text-muted"><span>{stats.dayLabels[0]}</span><span>{stats.dayLabels[stats.dayLabels.length - 1]}</span></p>
+                </Card>
+                <Card className="p-6">
+                  <h3 className="font-bold text-ink">Popular Formats</h3>
+                  {stats.popular.length === 0 ? (
+                    <p className="mt-3 text-sm text-muted">No conversions yet.</p>
+                  ) : (
+                    <div className="mt-4">
+                      <Donut pct={stats.popular[0]?.share || 0} centerTop={`${stats.popular[0]?.share || 0}%`} centerBottom={stats.popular[0]?.format || ''}
+                        legend={stats.popular.map((f, i) => ({ label: f.format, value: `${f.share}%`, dot: ['#4F46E5', '#0891B2', '#16A34A', '#D97706'][i % 4] }))} />
+                    </div>
+                  )}
+                </Card>
+              </div>
+              <Card className="p-6">
+                <h3 className="font-bold text-ink">Activity Overview</h3>
+                <p className="text-xs text-muted">Conversions by day of the week</p>
+                <div className="mt-4"><BarChart values={stats.perWeekday} labels={stats.weekDays} /></div>
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'notifications' && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink">Notifications</h2>
+              <p className="text-sm text-muted">Manage your notifications and alerts.</p>
+            </div>
+            {unreadCount > 0 && <Button variant="secondary" onClick={markAllRead}>Mark All as Read</Button>}
+          </div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[240px_1fr]">
+            <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
+              {NOTIF_FILTERS.map((f) => (
+                <button key={f.id} onClick={() => setNotifFilter(f.id)} aria-pressed={notifFilter === f.id}
+                  className={`min-h-[44px] whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${notifFilter === f.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
+                  {f.label}{f.id !== 'all' && notifCounts[f.id] ? ` (${notifCounts[f.id]})` : f.id === 'all' && notifications.length ? ` (${notifications.length})` : ''}
+                </button>
+              ))}
+            </div>
             <Card className="p-6">
-              <h3 className="font-bold text-ink">Payment history</h3>
-              {payments.length === 0 ? <p className="mt-2 text-sm text-muted">No payments yet.</p> : (
-                <ul className="mt-2 space-y-2 text-sm">
-                  {payments.map((p: any, i: number) => (
-                    <li key={p.id || i} className="flex items-center justify-between gap-2">
-                      <span className="text-muted">{p.receipt_no || p.id} · {p.amount_cents ? `$${p.amount_cents / 100}` : ''} · {p.status}</span>
-                      {p.receipt_no && <a href={`/api/v1/payments/receipt/${p.receipt_no}`} className="font-semibold text-primary">PDF receipt</a>}
+              {notificationsError && notifications.length === 0 ? (
+                <p className="text-sm text-muted">Could not load your notifications — check your connection and try again.</p>
+              ) : filteredNotifs.length === 0 ? (
+                <p className="text-sm text-muted">{notifications.length === 0 ? 'No notifications yet.' : 'No notifications in this category.'}</p>
+              ) : (
+                <ul className="space-y-3">
+                  {filteredNotifs.map((n: any, i: number) => (
+                    <li key={n.id || i} className={`rounded-card border p-4 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-semibold text-ink">{n.title || 'Notification'}</p>
+                        <span className="shrink-0 text-xs text-muted">{timeAgo(n.created_at)}</span>
+                      </div>
+                      {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
                     </li>
                   ))}
                 </ul>
               )}
             </Card>
           </div>
-        )}
-        {tab === 'notifications' && (
+        </div>
+      )}
+
+      {tab === 'security' && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-ink">Account Security</h2>
+            <p className="text-sm text-muted">Keep your account safe and secure.</p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="p-6">
+              <h3 className="font-bold text-ink">Password</h3>
+              <p className="mt-1 text-sm text-muted">Change your password — we first send a verification code to your email, then the new password applies.</p>
+              {pwStep === 'idle' && (
+                <div className="mt-4">
+                  <Button onClick={sendPwCode} loading={pwBusy}>Change Password →</Button>
+                  <p className="mt-2 text-xs text-muted">A code will be sent to {user.email}.</p>
+                </div>
+              )}
+              {pwStep === 'code' && (
+                <div className="mt-4 space-y-3">
+                  {pwInfo && <p className="text-sm text-muted">{pwInfo}</p>}
+                  {pwError && <p role="alert" className="text-sm font-medium text-danger">{pwError}</p>}
+                  <Input label="Verification code" inputMode="numeric" value={pwCode} maxLength={pwCodeLength}
+                    onChange={(e) => setPwCode(e.target.value.replace(/\D/g, '').slice(0, pwCodeLength))} />
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={verifyPwCode} loading={pwBusy}>Verify code</Button>
+                    <Button variant="secondary" disabled={pwCooldown > 0 || pwBusy} onClick={sendPwCode}>{pwCooldown > 0 ? `Send a new code in ${pwCooldown}s` : 'Send a new code'}</Button>
+                  </div>
+                </div>
+              )}
+              {pwStep === 'new' && (
+                <div className="mt-4 space-y-3">
+                  {pwError && <p role="alert" className="text-sm font-medium text-danger">{pwError}</p>}
+                  <PasswordField label="New password" id="account-new-password" autoComplete="new-password" value={pwNew} onChange={(e) => setPwNew(e.target.value)} showStrength />
+                  <PasswordField label="Confirm new password" id="account-confirm-password" autoComplete="new-password" value={pwConfirm} onChange={(e) => setPwConfirm(e.target.value)} />
+                  <Button onClick={applyNewPassword} loading={pwBusy} disabled={pwNew.length < 8 || pwNew !== pwConfirm}>Set new password</Button>
+                </div>
+              )}
+              {/* Q5 (Google-only "set password") is unanswered — no set-password
+                  flow is added here. */}
+            </Card>
+            <Card className="p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-ink">Two-Factor Authentication</h3>
+                <Badge tone={twoFaEnabled ? 'success' : 'soft'}>{twoFaEnabled ? 'Enabled' : 'Not enabled'}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-muted">Add an extra layer of security to your account.</p>
+              {!twoFaAvailable ? (
+                <p className="mt-3 text-sm text-muted">Two-factor authentication is not available yet. Please check back later.</p>
+              ) : twoFaError ? (
+                <p role="alert" className="mt-3 text-sm font-medium text-danger">{twoFaError}</p>
+              ) : null}
+              {twoFaAvailable && twoFaEnabled === false && !twoFaSetup && (
+                <Button className="mt-4" onClick={startTwoFaSetup} loading={twoFaBusy}>Enable 2FA</Button>
+              )}
+              {twoFaAvailable && twoFaSetup && (
+                <div className="mt-4 space-y-3">
+                  <p className="text-sm text-muted">Scan this code with your authenticator app, then enter the 6-digit code below.</p>
+                  {twoFaSetup.qr_data_url || twoFaSetup.qr_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={twoFaSetup.qr_data_url || twoFaSetup.qr_url} alt="Two-factor setup QR code" className="h-44 w-44 rounded-card border border-line bg-white p-2" />
+                  ) : twoFaSetup.otpauth_url ? (
+                    <CopyField label="Authenticator setup link" value={twoFaSetup.otpauth_url} />
+                  ) : null}
+                  {twoFaSetup.secret && <CopyField label="Manual setup key" value={twoFaSetup.secret} />}
+                  <Input label="6-digit code" inputMode="numeric" value={twoFaCode} maxLength={6}
+                    onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={verifyTwoFa} loading={twoFaBusy}>Verify and enable</Button>
+                    <Button variant="secondary" onClick={() => { setTwoFaSetup(null); setTwoFaCode(''); }}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+              {twoFaAvailable && twoFaEnabled && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={disableTwoFa} loading={twoFaBusy}>Disable 2FA</Button>
+                  <Button variant="secondary" onClick={regenerateRecoveryCodes} loading={twoFaBusy}>Regenerate recovery codes</Button>
+                </div>
+              )}
+              {recoveryCodes && (
+                <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4 dark:bg-amber-950">
+                  <p className="text-sm font-bold text-ink">Your recovery codes — save them now</p>
+                  <p className="mt-1 text-xs text-muted">Each code works once if you lose your authenticator. Download the file and keep it somewhere safe.</p>
+                  <ul className="mt-2 space-y-1 font-mono text-sm text-ink">{recoveryCodes.map((c) => <li key={c}>{c}</li>)}</ul>
+                  <Button variant="secondary" className="mt-3" onClick={downloadRecoveryCodes}>Download recovery codes (.txt)</Button>
+                </div>
+              )}
+            </Card>
+          </div>
           <Card className="p-6">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-ink">Notifications</h3>
-              <Button variant="secondary" onClick={markAllRead}>Mark all read</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-ink">Login Activity</h3>
+                <p className="text-xs text-muted">
+                  {currentSession ? `Last login: ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}${currentSession.ip ? ` from ${currentSession.ip}` : ''}.` : 'Your recent sign-ins.'}
+                </p>
+              </div>
+              <Button variant="secondary" onClick={revokeOthers}>Sign out all other devices</Button>
             </div>
-            {notificationsError && notifications.length === 0 ? (
-              <p className="mt-3 text-sm text-muted">Could not load your notifications — check your connection and try again.</p>
-            ) : notifications.length === 0 ? <p className="mt-3 text-sm text-muted">No notifications yet.</p> : (
-              <ul className="mt-3 space-y-3">
-                {notifications.map((n: any, i: number) => (
-                  <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
-                    <p className="font-semibold text-ink">{n.title}</p>
-                    {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
-                    <p className="mt-1 text-xs text-muted">{n.created_at ? new Date(n.created_at).toLocaleString() : ''}</p>
+            {sessionsError ? (
+              <p className="mt-3 text-sm text-muted">Could not load your login activity — check your connection and try again.</p>
+            ) : !sessionsLoaded ? (
+              <p className="mt-3 text-sm text-muted">Loading login activity…</p>
+            ) : loginActivity.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">No login activity recorded yet.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-sm">
+                {loginActivity.map((s: any) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line p-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">
+                        {textOf(s.device || s.user_agent)} {s.browser ? `· ${s.browser}` : ''}
+                        {s.current && <Badge tone="success" className="ml-2">This device</Badge>}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {s.ip ? `${s.ip} · ` : ''}{s.last_seen_at ? `last active ${fmtDateTime(s.last_seen_at)}` : s.created_at ? `signed in ${fmtDateTime(s.created_at)}` : ''}
+                      </p>
+                    </div>
+                    {!s.current && <Button variant="ghost" onClick={() => revokeSession(s.id)}>Revoke</Button>}
                   </li>
                 ))}
               </ul>
             )}
           </Card>
-        )}
-        {tab === 'security' && (
-          <div className="space-y-4">
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Change password</h3>
-              <div className="mt-3 space-y-3">
-                <PasswordField label="Current password" id="current-password" autoComplete="current-password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
-                <PasswordField label="New password" id="new-password" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} showStrength />
-                <Button onClick={changePassword} disabled={!currentPw || newPw.length < 8}>Change password</Button>
-                <p className="text-xs text-muted">Changing your password signs out all other sessions.</p>
-              </div>
-            </Card>
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Change email</h3>
-              <div className="mt-3 space-y-3">
-                <Input label="New email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-                <PasswordField label="Current password" id="email-change-password" value={emailPw} onChange={(e) => setEmailPw(e.target.value)} />
-                <Button onClick={changeEmail} disabled={!newEmail || !emailPw}>{requireVerification ? 'Send verification to new email' : 'Change email'}</Button>
-                <p className="text-xs text-muted">{requireVerification ? 'Your email only changes after you click the link sent to the new address.' : 'Your email changes immediately.'}</p>
-              </div>
-            </Card>
-            <Card className="p-6">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-ink">Active sessions</h3>
-                <Button variant="secondary" onClick={revokeOthers}>Sign out all other devices</Button>
-              </div>
-              {sessions.length === 0 ? <p className="mt-2 text-sm text-muted">Only this session is active.</p> : (
-                <ul className="mt-3 space-y-2 text-sm">
-                  {sessions.map((s: any) => (
-                    <li key={s.id} className="flex items-center justify-between gap-2 rounded-card border border-line p-3">
-                      <span className="text-muted">{s.user_agent || s.device || 'Browser'} · {s.ip_masked || s.ip || ''} · last active {s.last_seen_at ? new Date(s.last_seen_at).toLocaleString() : '—'}</span>
-                      <Button variant="ghost" onClick={() => revokeSession(s.id)}>Revoke</Button>
-                    </li>
-                  ))}
-                </ul>
+          <Card className="p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-ink">Active Sessions</h3>
+              <span className="text-sm text-muted">{sessions.length} session{sessions.length === 1 ? '' : 's'}</span>
+            </div>
+            {sessionsError ? (
+              <p className="mt-3 text-sm text-muted">Could not load your sessions — check your connection and try again.</p>
+            ) : sessions.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">Only this session is active.</p>
+            ) : (
+              <ul className="mt-3 space-y-2 text-sm">
+                {sessions.map((s: any) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line p-3">
+                    <span className="text-muted">
+                      {textOf(s.device || s.user_agent)}{s.browser ? ` · ${s.browser}` : ''}{s.ip ? ` · ${s.ip}` : ''}
+                      {s.current ? ' · This device' : ''} · last active {s.last_seen_at ? fmtDateTime(s.last_seen_at) : '—'}
+                    </span>
+                    {!s.current && <Button variant="ghost" onClick={() => revokeSession(s.id)}>Revoke</Button>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Change email</h3>
+            <div className="mt-3 space-y-3">
+              <Input label="New email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+              <PasswordField label="Current password" id="email-change-password" value={emailPw} onChange={(e) => setEmailPw(e.target.value)} />
+              <Button onClick={changeEmail} disabled={!newEmail || !emailPw}>Change email</Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <div>
+          <div>
+            <h2 className="text-lg font-bold text-ink">Account Settings</h2>
+            <p className="text-sm text-muted">Manage your account preferences and settings.</p>
+          </div>
+          <div className="mt-5 grid gap-4 lg:grid-cols-[240px_1fr]">
+            <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
+              {[
+                { id: 'profile', label: 'Profile Settings' },
+                { id: 'preferences', label: 'Preferences' },
+                { id: 'language', label: 'Language & Region' },
+                { id: 'advanced', label: 'Advanced Settings' },
+              ].map((s) => (
+                <button key={s.id} onClick={() => setSettingsSub(s.id)} aria-pressed={settingsSub === s.id}
+                  className={`min-h-[44px] whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${settingsSub === s.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{s.label}</button>
+              ))}
+            </div>
+            <div className="space-y-4">
+              {settingsSub === 'profile' && (
+                <Card className="p-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-ink">Profile Information</h3>
+                      <p className="text-sm text-muted">Update your profile information.</p>
+                    </div>
+                    <Button onClick={saveSettings}>Save Changes</Button>
+                  </div>
+                  <div className="mt-5 flex flex-wrap items-start gap-5">
+                    <div className="flex flex-col items-center gap-2">
+                      <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={88} />
+                      <span className="text-xs font-semibold text-muted">Change Avatar</span>
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <Input label="Full Name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                      <Input label="Email Address" type="email" value={user.email} disabled />
+                      <p className="text-xs text-muted">To change your email, use Change email under the Security tab.</p>
+                    </div>
+                  </div>
+                  <div className="mt-6 border-t border-line pt-5">
+                    <h4 className="font-bold text-ink">Choose an avatar</h4>
+                    <p className="mt-1 text-xs text-muted">Illustrated file formats — pick one. Your avatar shows next to your name across the site.</p>
+                    {avatarsError ? (
+                      <p className="mt-3 text-sm text-muted">Default avatars are not available yet. Please check back later.</p>
+                    ) : avatars === null ? (
+                      <p className="mt-3 text-sm text-muted">Loading avatars…</p>
+                    ) : avatars.length === 0 ? (
+                      <p className="mt-3 text-sm text-muted">No avatars have been added yet.</p>
+                    ) : (
+                      <div className="mt-3 grid grid-cols-5 gap-3 sm:grid-cols-10" role="radiogroup" aria-label="Choose an avatar">
+                        {avatars.map((a) => {
+                          const selected = user.avatar_key === a.key;
+                          const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
+                          return (
+                            <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
+                              disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
+                              className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
+                              {img ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={img} alt={a.label || a.key} className="h-full w-full object-cover"
+                                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; (e.currentTarget.nextElementSibling as HTMLElement)?.classList.remove('hidden'); }} />
+                              ) : null}
+                              <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
+                                {((a.label || a.key)[0] || '?').toUpperCase()}
+                              </span>
+                              {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </Card>
               )}
+              {settingsSub === 'preferences' && (
+                <Card className="p-6">
+                  <h3 className="font-bold text-ink">Preferences</h3>
+                  <div className="mt-4 flex items-center gap-3">
+                    <Switch checked={marketing} onChange={setMarketing} label="Marketing emails" />
+                    <span className="text-sm text-muted">Marketing emails (transactional emails are always on)</span>
+                  </div>
+                  <div className="mt-4 flex items-center gap-3">
+                    <Switch checked={unreadCount === 0} onChange={() => {}} label="Email notifications" />
+                    <span className="text-sm text-muted">Email notifications for conversions and plan updates</span>
+                  </div>
+                  <Button className="mt-5" onClick={saveSettings}>Save Changes</Button>
+                </Card>
+              )}
+              {settingsSub === 'language' && (
+                <Card className="p-6">
+                  <h3 className="font-bold text-ink">Language &amp; Region</h3>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <Select label="Language" value={language} onChange={(e) => setLanguage(e.target.value)}>
+                      <option value="en">English</option>
+                    </Select>
+                    <Select label="Region" value={region} onChange={(e) => setRegion(e.target.value)}>
+                      <option value="auto">Automatic</option>
+                    </Select>
+                  </div>
+                  <p className="mt-3 text-xs text-muted">More languages will be added later. Dates on this page use English (US) formatting.</p>
+                </Card>
+              )}
+              {settingsSub === 'advanced' && (
+                <>
+                  <Card className="p-6">
+                    <h3 className="font-bold text-ink">Export my data</h3>
+                    <p className="mt-1 text-sm text-muted">Download a JSON file with your profile, conversion history, and payments.</p>
+                    <Button variant="secondary" className="mt-3" onClick={exportData}>Export my data</Button>
+                  </Card>
+                  <Card className="border-danger/40 p-6">
+                    <h3 className="font-bold text-danger">Danger zone</h3>
+                    <p className="mt-1 text-sm text-muted">Deleting your account cancels your subscription, removes your files immediately, and anonymizes your personal data.</p>
+                    <Button variant="danger" className="mt-3" onClick={() => setDeleteConfirm(true)}>Delete account</Button>
+                  </Card>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'help' && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-ink">Help &amp; Support</h2>
+            <p className="text-sm text-muted">Answers, guides and a way to reach us.</p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card className="p-6">
+              <h3 className="font-bold text-ink">Contact Support</h3>
+              <p className="mt-1 text-sm text-muted">Something not working? Tell us what happened and we will help.</p>
+              <Link href="/contact" className="mt-4 inline-block rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Contact Support →</Link>
+            </Card>
+            <Card className="p-6">
+              <h3 className="font-bold text-ink">Documentation</h3>
+              <p className="mt-1 text-sm text-muted">How conversions, plans and limits work.</p>
+              <Link href="/#formats" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Browse converters →</Link>
+            </Card>
+            <Card className="p-6">
+              <h3 className="font-bold text-ink">Live Chat</h3>
+              <p className="mt-1 text-sm text-muted">Live chat is not available yet — contact support and we will reply by email.</p>
+              <Link href="/contact" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Message us →</Link>
             </Card>
           </div>
-        )}
-        {tab === 'settings' && (
-          <div className="space-y-4">
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Profile</h3>
-              <div className="mt-3 space-y-3">
-                <Input label="Display name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-                <div className="flex items-center gap-3">
-                  <Switch checked={marketing} onChange={setMarketing} label="Marketing emails" />
-                  <span className="text-sm text-muted">Marketing emails (transactional emails are always on)</span>
-                </div>
-                <Button onClick={saveSettings}>Save settings</Button>
-              </div>
-            </Card>
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Export my data</h3>
-              <p className="mt-1 text-sm text-muted">Download a JSON file with your profile, conversion history, and payments.</p>
-              <Button variant="secondary" className="mt-3" onClick={exportData}>Export my data</Button>
-            </Card>
-            <Card className="border-danger/40 p-6">
-              <h3 className="font-bold text-danger">Danger zone</h3>
-              <p className="mt-1 text-sm text-muted">Deleting your account cancels your subscription, removes your files immediately, and anonymizes your personal data.</p>
-              <Button variant="danger" className="mt-3" onClick={() => setDeleteConfirm(true)}>Delete account</Button>
-            </Card>
-          </div>
-        )}
-      </div>
-      </ErrorBoundary>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Frequently Asked Questions</h3>
+            <div className="mt-4">
+              <Accordion items={[
+                { q: 'How many conversions do I get per day?', a: `Your daily limit depends on your plan: Free gives 25 conversions per day, Basic gives 100, and Pro gives 2000. Your usage resets every day — the header and your account page show how many you have used today.` },
+                { q: 'How long are my files kept?', a: 'Converted files can be downloaded for 24 hours after conversion. After that the download link expires, but the conversion stays in your history while the retention period lasts.' },
+                { q: 'How do I upgrade my plan?', a: 'Open Plan & Billing from your account page and choose Upgrade Plan, or visit the Pricing page. Payments are manual (JazzCash, EasyPaisa, bank transfer or USDT) or via Paddle / Lemon Squeezy — we do not store cards.' },
+                { q: 'I forgot my password. What do I do?', a: 'Use Forgot password on the sign-in page, or Change Password under the Security tab here. We send a verification code to your email first, and only then can a new password be set.' },
+                { q: 'How do I turn on two-factor authentication?', a: 'Open the Security tab, choose Enable 2FA, scan the code with your authenticator app and enter the 6-digit code. Save the recovery codes file — each code works once if you lose your authenticator.' },
+              ]} />
+            </div>
+          </Card>
+          <Card className="p-6">
+            <h3 className="font-bold text-ink">Need Help?</h3>
+            <p className="mt-1 text-sm text-muted">Our support team is here for you — describe the problem and include the file name or plan if it helps.</p>
+            <Link href="/contact" className="mt-3 inline-block rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Contact Support →</Link>
+          </Card>
+        </div>
+      )}
     </div>
+    </ErrorBoundary>
     <Modal open={cancelConfirm} onClose={() => setCancelConfirm(false)} title="Cancel subscription?">
       <p className="text-sm text-muted">Your plan stays active until the end of the current period, then you move to the free plan.</p>
       <div className="mt-5 flex gap-2"><Button variant="danger" onClick={cancelSubscription}>Cancel at period end</Button><Button variant="secondary" onClick={() => setCancelConfirm(false)}>Keep my plan</Button></div>
