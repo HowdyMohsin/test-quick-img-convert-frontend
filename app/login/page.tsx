@@ -16,6 +16,7 @@ function LoginInner() {
   const router = useRouter();
   const mode = params.get('mode') === 'register' ? 'register' : 'signin';
   const next = params.get('next') || '/account';
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/account';
   const resetDone = params.get('reset') === 'done';
   const [tab, setTab] = useState(mode);
   const [name, setName] = useState('');
@@ -27,7 +28,7 @@ function LoginInner() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [slowLogin, setSlowLogin] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  const [otpContext, setOtpContext] = useState<'register' | 'login' | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [googleEnabled, setGoogleEnabled] = useState(false);
@@ -132,16 +133,17 @@ function LoginInner() {
           }
         }
         const res = await apiFetch<{ require_email_verification?: boolean }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } });
-        // Email verification is OFF in the code (user order
-        // 2026-11-26), so registration lands straight on the account —
-        // no OTP screen, no verification prompt. The OTP screen stays
-        // for a later re-enable (when the backend reports the flag on).
+        // Email verification is ON (user order 2026-12-04): a fresh
+        // 6-digit code is emailed at registration and the account stays
+        // unverified until it is entered — show the OTP screen. A
+        // session already exists, so the user can still go to their
+        // account from there.
         if (res?.require_email_verification === false) {
           router.push('/account');
           router.refresh();
           return;
         }
-        setRegistered(true);
+        setOtpContext('register');
         setResendCooldown(60);
       } else {
         // The free backend sleeps when idle and can take up to a minute to
@@ -152,11 +154,21 @@ function LoginInner() {
           apiFetch('/v1/auth/login', { method: 'POST', body: { email: email.trim(), password, remember_me: remember } }),
           timeout,
         ]);
-        const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/account';
         router.push(safeNext);
         router.refresh();
       }
     } catch (e: any) {
+      // Unverified account: the password was right, but the email is
+      // not verified — no session was created. Show the OTP screen for
+      // the email just typed (a fresh 6-digit code was emailed); never
+      // a generic error here.
+      if (tab === 'signin' && e?.code === 'email_not_verified') {
+        setOtpCode('');
+        setOtpError('');
+        setOtpContext('login');
+        setResendCooldown(60);
+        return;
+      }
       if (e?.message === 'LOGIN_TIMEOUT') {
         setErrors({ form: 'The server is taking too long to respond — it may be waking up from sleep. Please try again.' });
       } else {
@@ -179,7 +191,17 @@ function LoginInner() {
     setOtpLoading(true);
     setOtpError('');
     try {
-      await apiFetch('/v1/auth/verify-otp', { method: 'POST', body: { email: email.trim(), code: otpCode.trim() } });
+      // The login form's "Keep me signed in" choice goes through, so a
+      // user verifying from the login gate keeps the session length they
+      // asked for. On success the session cookie is set and the user is
+      // signed in (login gate) or the account is verified (registration
+      // — a session already existed there).
+      await apiFetch('/v1/auth/verify-otp', { method: 'POST', body: { email: email.trim(), code: otpCode.trim(), remember_me: remember } });
+      if (otpContext === 'login') {
+        router.push(safeNext);
+        router.refresh();
+        return;
+      }
       setOtpVerified(true);
     } catch (err: any) {
       setOtpError(err?.message || 'That code did not work. Check it and try again.');
@@ -189,8 +211,21 @@ function LoginInner() {
   };
 
   const resendOtp = async () => {
-    try { await apiFetch('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } }); setResendCooldown(60); setToast('A new code was sent.'); }
-    catch (err: any) { setToast(err?.message || 'Could not resend the code.'); }
+    try {
+      await apiFetch('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } });
+      setResendCooldown(60);
+      setToast('A new code was sent.');
+    } catch (err: any) {
+      // 60-second server cooldown: the backend answers 429 with the
+      // exact wait — run the countdown from that, honestly, instead of
+      // guessing.
+      if (err?.code === 'resend_cooldown' && typeof err?.retry_after === 'number') {
+        setResendCooldown(err.retry_after);
+        setToast(`Please wait ${err.retry_after} seconds before requesting another code.`);
+      } else {
+        setToast(err?.message || 'Could not resend the code.');
+      }
+    }
   };
 
   const googleSignIn = () => {
@@ -199,7 +234,7 @@ function LoginInner() {
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-  if (registered) {
+  if (otpContext) {
     if (otpVerified) {
       return <AuthLayout>
         <div className="text-center">
@@ -213,18 +248,22 @@ function LoginInner() {
     }
     return <AuthLayout>
       <div className="text-center">
-        <AuthTitle>Enter the 6-digit code</AuthTitle>
-        <AuthSub>We sent a 6-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</AuthSub>
+        <AuthTitle>{otpContext === 'login' ? 'Verify your email to sign in' : 'Enter the 6-digit code'}</AuthTitle>
+        <AuthSub>{otpContext === 'login'
+          ? <>Your email is not verified yet. We sent a 6-digit code to <strong className="text-ink">{email}</strong> — enter it below to sign in.</>
+          : <>We sent a 6-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</>}</AuthSub>
         <form onSubmit={verifyOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
           <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6}
             value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setOtpError(''); }} error={otpError} />
           <div className="flex flex-wrap justify-center gap-3.5"><AuthPill type="submit" loading={otpLoading}>Verify email</AuthPill></div>
         </form>
-        <p className="mt-4 text-xs leading-relaxed text-muted">We also sent a verification link to {email} — you can use either the code or the link. You are already signed in.</p>
+        {otpContext === 'register' && <p className="mt-4 text-xs leading-relaxed text-muted">We also sent a verification link to {email} — you can use either the code or the link. You are already signed in.</p>}
         <div className="mt-6 flex flex-col items-center gap-3">
           <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resendOtp}>{resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}</AuthPill>
-          <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resend}>{resendCooldown > 0 ? `Resend link in ${resendCooldown}s` : 'Resend verification email'}</AuthPill>
-          <AuthPill variant="alt" onClick={() => router.push('/account')}>Go to my account</AuthPill>
+          {otpContext === 'register' && <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resend}>{resendCooldown > 0 ? `Resend link in ${resendCooldown}s` : 'Resend verification email'}</AuthPill>}
+          {otpContext === 'register'
+            ? <AuthPill variant="alt" onClick={() => router.push('/account')}>Go to my account</AuthPill>
+            : <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); }}>Back to sign in</AuthPill>}
         </div>
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}

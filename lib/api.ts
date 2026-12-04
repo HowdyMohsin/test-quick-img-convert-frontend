@@ -116,6 +116,10 @@ export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> 
     const message = friendlyErrorMessage({ code: err.code || 'request_failed', message: err.message || '' });
     throw Object.assign(new Error(message), {
       code: err.code || 'request_failed', hint: err.hint, status: res.status,
+      // Some errors carry extra data at the top level of the body (e.g.
+      // resend_cooldown's retry_after) — pass it through so callers can
+      // surface the exact wait instead of guessing.
+      retry_after: typeof data.retry_after === 'number' ? data.retry_after : undefined,
     });
   }
   return data as T;

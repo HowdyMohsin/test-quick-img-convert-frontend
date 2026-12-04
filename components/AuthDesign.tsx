@@ -137,20 +137,3 @@ export function AuthPill({ variant = 'main', loading, disabled, children, classN
     {children}
   </button>;
 }
-
-// ---- Reset-code display box (TEMPORARY: the code is shown on screen until
-// real e-mail OTP lands at the end — see the forgot-password page) ----
-export function AuthCodeBox({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(code); } catch { /* clipboard unavailable */ }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  return <div className="rounded-[12px] border border-[#c5dcfb] bg-[#eaf3ff] px-4 py-4 text-center">
-    <p className="text-xs font-semibold uppercase tracking-wide text-[#0a4aa6]">Your reset code</p>
-    <p className="mt-1 text-[28px] font-extrabold leading-none tracking-[0.3em] text-[#0a4aa6]" aria-label={`Reset code ${code.split('').join(' ')}`}>{code}</p>
-    <button type="button" onClick={copy} className="mt-3 text-xs font-bold text-[#0b52c4] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4]">{copied ? 'Copied' : 'Copy code'}</button>
-    <p className="mt-2 text-xs leading-relaxed text-muted">Temporary: this code is shown here for now. Later it will arrive by e-mail instead.</p>
-  </div>;
-}

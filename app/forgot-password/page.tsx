@@ -3,12 +3,11 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
-import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthField, AuthPasswordField, AuthPill, AuthCodeBox } from '@/components/AuthDesign';
+import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthField, AuthPasswordField, AuthPill } from '@/components/AuthDesign';
 
-// TEMPORARY forgot-password flow (user order 2026-11-27): no e-mail is
-// sent — the backend returns the 8-digit reset code and it is DISPLAYED
-// at the top of the OTP step. Real e-mail OTP replaces this at the end.
-// Steps: 1) e-mail → 2) code (shown on screen) → 3) new + confirm password.
+// Forgot-password flow (real e-mail OTP, user order 2026-12-04): the
+// backend emails the 8-digit reset code — it is NEVER shown on screen.
+// Steps: 1) e-mail → 2) code (from the e-mail) → 3) new + confirm password.
 type Step = 'email' | 'otp' | 'new';
 
 export default function ForgotPasswordPage() {
@@ -16,7 +15,6 @@ export default function ForgotPasswordPage() {
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [displayCode, setDisplayCode] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,11 +29,10 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch<{ ok?: boolean; code?: string; message?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
-      // The code comes from the backend response — it is never generated
-      // on the frontend.
-      if (!res?.code) throw new Error('We could not create a reset code. Please try again.');
-      setDisplayCode(res.code);
+      // The 8-digit code is emailed by the backend — it is never in
+      // this response. Tell the user where to find it.
+      const res = await apiFetch<{ ok?: boolean; email_sent?: boolean; message?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+      setInfo(res?.message || `We sent an 8-digit code to ${email.trim()}. Check your inbox (and spam folder).`);
       setCode('');
       setStep('otp');
     } catch (err: any) {
@@ -97,10 +94,7 @@ export default function ForgotPasswordPage() {
     {step === 'otp' && <>
       <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] hover:underline">← Back to sign in</Link>
       <AuthTitle>Enter your reset code</AuthTitle>
-      <AuthSub>Enter the 8-digit code below to continue.</AuthSub>
-      <div className="mt-6">
-        <AuthCodeBox code={displayCode} />
-      </div>
+      <AuthSub>We sent an 8-digit code to <strong className="text-ink">{email.trim()}</strong>. Enter it below to continue.</AuthSub>
       <form onSubmit={verifyCode} className="mt-6 grid gap-[18px]" noValidate>
         {error && <AuthMsg kind="error">{error}</AuthMsg>}
         {info && <AuthMsg kind="info">{info}</AuthMsg>}
@@ -115,9 +109,8 @@ export default function ForgotPasswordPage() {
         <button type="button" disabled={loading} onClick={async () => {
           setLoading(true); setError(''); setInfo('');
           try {
-            const res = await apiFetch<{ ok?: boolean; code?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
-            if (!res?.code) throw new Error('We could not create a new code. Please try again.');
-            setDisplayCode(res.code); setCode(''); setInfo('A new code was created — it is shown above.');
+            const res = await apiFetch<{ ok?: boolean; message?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+            setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
           } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
           finally { setLoading(false); }
         }} className="font-semibold text-[#0b52c4] hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4]">Send a new code</button>
