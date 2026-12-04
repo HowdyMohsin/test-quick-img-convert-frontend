@@ -13,17 +13,17 @@ import { brand } from '@/lib/brand';
 // ---- Wave decorations (copied from the reference design) ----
 function WaveVertical() {
   return <svg className="pointer-events-none absolute -left-[44px] top-0 hidden h-full w-[112px] lg:block" viewBox="0 0 112 600" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" fill="rgba(255,255,255,.28)" />
-    <path transform="translate(16 0)" d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" fill="rgba(255,255,255,.5)" />
-    <path transform="translate(34 0)" d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" fill="#fff" />
+    <path d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" className="fill-[rgba(255,255,255,0.28)] dark:fill-[rgba(15,23,42,0.28)]" />
+    <path transform="translate(16 0)" d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" className="fill-[rgba(255,255,255,0.5)] dark:fill-[rgba(15,23,42,0.5)]" />
+    <path transform="translate(34 0)" d="M112 0H30C8 45 44 70 26 118S42 205 24 255 40 340 22 392 40 478 22 530 34 580 30 600H112Z" className="fill-white dark:fill-[#0f172a]" />
   </svg>;
 }
 
 function WaveHorizontal() {
   return <svg className="absolute bottom-[-1px] left-0 block h-[60px] w-full lg:hidden" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M0 30C60 5 120 40 190 22S320 38 400 14V60H0Z" fill="rgba(255,255,255,.28)" />
-    <path d="M0 40C70 20 130 48 200 34S330 46 400 30V60H0Z" fill="rgba(255,255,255,.5)" />
-    <path d="M0 50C80 36 140 56 210 46S340 54 400 44V60H0Z" fill="#fff" />
+    <path d="M0 30C60 5 120 40 190 22S320 38 400 14V60H0Z" className="fill-[rgba(255,255,255,0.28)] dark:fill-[rgba(15,23,42,0.28)]" />
+    <path d="M0 40C70 20 130 48 200 34S330 46 400 30V60H0Z" className="fill-[rgba(255,255,255,0.5)] dark:fill-[rgba(15,23,42,0.5)]" />
+    <path d="M0 50C80 36 140 56 210 46S340 54 400 44V60H0Z" className="fill-white dark:fill-[#0f172a]" />
   </svg>;
 }
 
@@ -31,7 +31,7 @@ function WaveHorizontal() {
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return <div className="font-raleway grid min-h-[calc(100vh-4rem)] place-items-center bg-[#e6e9ef] dark:bg-[#0B1220] px-3.5 py-8 sm:p-8">
     <div className="w-full max-w-[1000px] overflow-hidden rounded-[22px] bg-surface shadow-[0_24px_60px_rgba(20,40,90,.22)] dark:shadow-[0_24px_60px_rgba(0,0,0,.5)] lg:grid lg:min-h-[660px] lg:grid-cols-[42%_58%]">
-      <aside className="relative flex flex-col items-center justify-between bg-[linear-gradient(180deg,#0a4aa6_0%,#1b78e6_58%,#2b9bff_100%)] px-6 pb-[78px] pt-[30px] text-center text-white lg:px-[34px] lg:pb-7 lg:pt-12">
+      <aside className="relative flex flex-col items-center justify-between bg-[linear-gradient(180deg,#0a4aa6_0%,#1b78e6_58%,#2b9bff_100%)] dark:bg-[linear-gradient(180deg,#062a5e_0%,#0a4d9c_58%,#0f63b8_100%)] px-6 pb-[78px] pt-[30px] text-center text-white lg:px-[34px] lg:pb-7 lg:pt-12">
         <div>
           <div className="text-[21px] font-semibold tracking-[0.01em]">Welcome to</div>
           <div className="mx-auto my-4 grid h-16 w-16 place-items-center rounded-full bg-white shadow-[0_8px_20px_rgba(5,30,90,.25)] lg:my-[22px] lg:h-[78px] lg:w-[78px]">
