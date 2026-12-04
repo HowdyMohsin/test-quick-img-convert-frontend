@@ -1,10 +1,10 @@
 'use client';
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Eye } from 'lucide-react';
+import { Eye, Upload, ZoomIn, ZoomOut } from 'lucide-react';
 import {
-  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, timeAgo, toArray, toCodeLength,
+  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, toCodeLength,
   type AvatarOption, type MeResponse,
 } from '@/lib/api';
 import { Accordion, Badge, Button, Card, Container, CopyField, Input, Modal, PasswordField, Progress, Select, Switch, Tabs, Toast } from '@/components/ui';
@@ -69,6 +69,133 @@ function AvatarImg({ url, name, email, size = 64, className = '' }: { url?: stri
   return <span aria-hidden
     className={`flex shrink-0 items-center justify-center rounded-full bg-primary font-bold text-white ${className}`}
     style={{ width: size, height: size, fontSize: Math.max(14, size * 0.38) }}>{initial}</span>;
+}
+
+// Custom avatar crop/position editor (Q7, owner 04:39): after the user
+// picks their own photo, they DRAG it to position it and ZOOM in/out
+// inside the square avatar area — the default position is CENTRED, so
+// a tall/portrait photo (e.g. 512x1024 with the face at the top) can be
+// dragged until the face shows. Plain React + canvas only: no crop
+// library is added. On save, the visible square is drawn to a 512x512
+// canvas and the PNG blob is handed to the caller for upload.
+const CROP_PREVIEW = 280;
+const CROP_OUTPUT = 512;
+const CROP_ZOOM_MIN = 1;
+const CROP_ZOOM_MAX = 3;
+
+function AvatarCropEditor({ src, saving, onCancel, onSave }: {
+  src: string; saving: boolean;
+  onCancel: () => void; onSave: (blob: Blob) => void;
+}) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
+
+  // Cover-fit base scale: the image always fills the square.
+  const base = size ? Math.max(CROP_PREVIEW / size.w, CROP_PREVIEW / size.h) : 1;
+  const dispW = size ? size.w * base * zoom : 0;
+  const dispH = size ? size.h * base * zoom : 0;
+  // Clamp the drag offset so the image always covers the square —
+  // the user can never drag it far enough to show empty space.
+  const clampOffset = (x: number, y: number, z: number) => {
+    if (!size) return { x: 0, y: 0 };
+    const mx = Math.max(0, (size.w * base * z - CROP_PREVIEW) / 2);
+    const my = Math.max(0, (size.h * base * z - CROP_PREVIEW) / 2);
+    return { x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) };
+  };
+  const applyZoom = (z: number) => {
+    const nz = Math.max(CROP_ZOOM_MIN, Math.min(CROP_ZOOM_MAX, z));
+    setZoom(nz);
+    setOffset((o) => clampOffset(o.x, o.y, nz));
+  };
+  const resetView = () => { setZoom(1); setOffset({ x: 0, y: 0 }); };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!size || saving) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { px: e.clientX, py: e.clientY, ox: offset.x, oy: offset.y };
+    setDragging(true);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setOffset(clampOffset(d.ox + (e.clientX - d.px), d.oy + (e.clientY - d.py), zoom));
+  };
+  const endDrag = () => { dragRef.current = null; setDragging(false); };
+
+  const save = () => {
+    if (!size || saving) return;
+    const img = new Image();
+    img.onload = () => {
+      const s = base * zoom;
+      const left = CROP_PREVIEW / 2 + offset.x - dispW / 2;
+      const top = CROP_PREVIEW / 2 + offset.y - dispH / 2;
+      const sx = Math.max(0, -left / s);
+      const sy = Math.max(0, -top / s);
+      const sw = Math.min(size.w - sx, CROP_PREVIEW / s);
+      const sh = Math.min(size.h - sy, CROP_PREVIEW / s);
+      const canvas = document.createElement('canvas');
+      canvas.width = CROP_OUTPUT; canvas.height = CROP_OUTPUT;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, CROP_OUTPUT, CROP_OUTPUT);
+      canvas.toBlob((blob) => { if (blob) onSave(blob); }, 'image/png');
+    };
+    img.onerror = () => setLoadError(true);
+    img.src = src;
+  };
+
+  if (loadError) {
+    return <div>
+      <p className="text-sm text-muted">That image could not be opened. Try a different PNG, JPEG or WebP file.</p>
+      <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={onCancel}>Close</Button></div>
+    </div>;
+  }
+  return <div>
+    <div
+      className={`relative mx-auto touch-none select-none overflow-hidden rounded-card border border-line bg-soft ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={{ width: CROP_PREVIEW, height: CROP_PREVIEW }}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}
+      role="img" aria-label="Drag the photo to position it inside your avatar">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" draggable={false} onDragStart={(e) => e.preventDefault()}
+        onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        onError={() => setLoadError(true)}
+        className="absolute max-w-none"
+        style={size
+          ? { width: dispW, height: dispH, left: CROP_PREVIEW / 2 + offset.x - dispW / 2, top: CROP_PREVIEW / 2 + offset.y - dispH / 2 }
+          : { visibility: 'hidden' }} />
+      {!size && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">Loading image…</p>}
+      {/* Round-avatar guide: the avatar shows as a circle, so the
+          dashed circle shows what will actually be visible. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-white [box-shadow:0_0_0_1px_rgba(0,0,0,0.25)]" />
+    </div>
+    <div className="mt-4 flex items-center gap-2">
+      <button type="button" onClick={() => applyZoom(zoom - 0.25)} disabled={saving || zoom <= CROP_ZOOM_MIN} aria-label="Zoom out"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card bg-soft text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+        <ZoomOut className="h-4 w-4" aria-hidden />
+      </button>
+      <input type="range" min={CROP_ZOOM_MIN} max={CROP_ZOOM_MAX} step={0.05} value={zoom} disabled={saving}
+        onChange={(e) => applyZoom(Number(e.target.value))} aria-label="Zoom"
+        className="min-w-0 flex-1 accent-primary" />
+      <button type="button" onClick={() => applyZoom(zoom + 0.25)} disabled={saving || zoom >= CROP_ZOOM_MAX} aria-label="Zoom in"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card bg-soft text-ink hover:bg-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+        <ZoomIn className="h-4 w-4" aria-hidden />
+      </button>
+      <span className="w-12 shrink-0 text-right text-xs font-semibold text-muted">{Math.round(zoom * 100)}%</span>
+    </div>
+    <p className="mt-2 text-xs text-muted">Drag the photo to position it — the circle shows what your round avatar will show. Zoom works from 100% to 300%.</p>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <Button variant="ghost" onClick={resetView} disabled={saving}>Reset position</Button>
+      <div className="flex gap-2">
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
+        <Button onClick={save} loading={saving} disabled={!size || saving}>{saving ? 'Saving…' : 'Save avatar'}</Button>
+      </div>
+    </div>
+  </div>;
 }
 
 // File thumbnail: a small format tile (no new images — the tile is text).
@@ -253,6 +380,14 @@ function AccountInner() {
   const [avatars, setAvatars] = useState<AvatarOption[] | null>(null);
   const [avatarsError, setAvatarsError] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+  // Custom avatar upload (Q7, owner 04:39): the picked file's object
+  // URL (shown in the crop/position editor) and the editor's state.
+  const customFileRef = useRef<HTMLInputElement>(null);
+  const [editorSrc, setEditorSrc] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  // Revoke the previous object URL whenever it is replaced or cleared.
+  useEffect(() => () => { if (editorSrc) URL.revokeObjectURL(editorSrc); }, [editorSrc]);
   const [settingsSub, setSettingsSub] = useState('profile');
   const [language, setLanguage] = useState('en');
   const [region, setRegion] = useState('auto');
@@ -478,9 +613,42 @@ function AccountInner() {
     try {
       await apiFetch('/v1/me', { method: 'PATCH', body: { avatar_key: key } });
       setToast('Avatar updated.');
-      load();
+      await load();
+      // A default replaces a custom upload (and vice versa) — the
+      // header reads /v1/me itself, so tell it to re-fetch.
+      notifyMeChanged();
     } catch (e: any) { setToast(e?.message || 'Could not update your avatar.'); }
     setAvatarSaving(false);
+  };
+  // Custom upload, step 1: validate the picked file (same rules as the
+  // backend — PNG/JPEG/WebP, max 5 MB) and open the crop/position
+  // editor. The value is cleared so the same file can be picked again.
+  const onCustomAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) { setToast('Choose a PNG, JPEG or WebP image.'); return; }
+    if (f.size > 5 * 1024 * 1024) { setToast('That image is too large (maximum 5 MB).'); return; }
+    setEditorSrc(URL.createObjectURL(f));
+    setEditorOpen(true);
+  };
+  // Custom upload, step 2: the editor cropped the visible square to a
+  // 512x512 PNG — upload it as multipart to POST /v1/me/avatar. The
+  // backend returns the new avatar_url and clears avatar_key, so the
+  // custom upload replaces any default (and vice versa).
+  const saveCustomAvatar = async (blob: Blob) => {
+    setAvatarUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', blob, 'avatar.png');
+      await apiFetch('/v1/me/avatar', { method: 'POST', body: fd });
+      setEditorOpen(false);
+      setEditorSrc(null);
+      setToast('Avatar updated.');
+      await load();
+      notifyMeChanged();
+    } catch (e: any) { setToast(e?.message || 'Could not upload your avatar.'); }
+    setAvatarUploading(false);
   };
   const deleteAccount = async () => {
     if (deleteTyped !== 'DELETE') { setToast('Type DELETE to confirm.'); return; }
@@ -623,6 +791,27 @@ function AccountInner() {
   const notifCounts: Record<string, number> = {};
   notifications.forEach((n: any) => { const c = notifCategory(n); notifCounts[c] = (notifCounts[c] || 0) + 1; });
   const filteredNotifs = notifFilter === 'all' ? notifications : notifications.filter((n: any) => notifCategory(n) === notifFilter);
+
+  // Q7: avatar_key and the custom upload are mutually exclusive on the
+  // backend — exactly one is current. When the custom upload is
+  // current, its tile shows first in the grid with the selected ring.
+  const isCustomAvatar = Boolean(user?.avatar_custom && user?.avatar_url);
+  const customAvatarTile = isCustomAvatar ? (
+    <div key="your-upload" aria-label="Your uploaded avatar (current)" title="Your uploaded avatar"
+      className="relative aspect-square w-full overflow-hidden rounded-card border-2 border-primary">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={user?.avatar_url || ''} alt="Your uploaded avatar" className="h-full w-full object-cover" />
+      <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>
+    </div>
+  ) : null;
+  const uploadAvatarTile = (
+    <button key="upload-your-own" type="button" onClick={() => customFileRef.current?.click()}
+      disabled={avatarSaving || avatarUploading} aria-label="Upload your own avatar"
+      className="relative flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-line bg-surface text-muted hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+      <Upload className="h-5 w-5" aria-hidden />
+      <span className="px-1 text-center text-[11px] font-semibold leading-tight">Upload your own</span>
+    </button>
+  );
 
   return <Container className="py-10">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1164,7 +1353,7 @@ function AccountInner() {
                   </div>
                   <div className="mt-6 border-t border-line pt-5">
                     <h4 className="font-bold text-ink">Choose an avatar</h4>
-                    <p className="mt-1 text-xs text-muted">Illustrated file formats — pick one. Your avatar shows next to your name across the site.</p>
+                    <p className="mt-1 text-xs text-muted">Pick one of the illustrated file formats, or upload your own photo — drag to position it and zoom before saving. Your avatar shows next to your name across the site.</p>
                     {avatarsError ? (
                       <p className="mt-3 text-sm text-muted">Default avatars are not available yet. Please check back later.</p>
                     ) : avatars === null ? (
@@ -1173,6 +1362,7 @@ function AccountInner() {
                       <p className="mt-3 text-sm text-muted">No avatars have been added yet.</p>
                     ) : (
                       <div className="mt-3 grid grid-cols-5 gap-3 sm:grid-cols-10" role="radiogroup" aria-label="Choose an avatar">
+                        {customAvatarTile}
                         {avatars.map((a) => {
                           const selected = user.avatar_key === a.key;
                           const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
@@ -1192,9 +1382,25 @@ function AccountInner() {
                             </button>
                           );
                         })}
+                        {uploadAvatarTile}
                       </div>
                     )}
+                    {(avatarsError || avatars === null || avatars.length === 0) && (
+                      <div className="mt-3 grid grid-cols-5 gap-3 sm:grid-cols-10">
+                        {customAvatarTile}
+                        {uploadAvatarTile}
+                      </div>
+                    )}
+                    <input ref={customFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" tabIndex={-1} aria-hidden
+                      onChange={onCustomAvatarFile} />
+                    <p className="mt-2 text-xs text-muted">Your own photo: PNG, JPEG or WebP, up to 5 MB. Picking a default avatar replaces your upload, and uploading a new photo replaces the default.</p>
                   </div>
+                  <Modal open={editorOpen} onClose={() => { if (!avatarUploading) setEditorOpen(false); }} title="Adjust your avatar">
+                    {editorSrc && (
+                      <AvatarCropEditor src={editorSrc} saving={avatarUploading}
+                        onCancel={() => setEditorOpen(false)} onSave={(blob) => void saveCustomAvatar(blob)} />
+                    )}
+                  </Modal>
                 </Card>
               )}
               {settingsSub === 'preferences' && (

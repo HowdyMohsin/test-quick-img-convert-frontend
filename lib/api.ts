@@ -159,7 +159,7 @@ export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> 
 }
 
 export interface MeResponse {
-  user?: { id: string; email: string; display_name: string; email_verified_at?: string | null; plan: string; created_at: string; banned?: boolean; ban_reason?: string | null; avatar_key?: string | null; avatar_url?: string | null };
+  user?: { id: string; email: string; display_name: string; email_verified_at?: string | null; plan: string; created_at: string; banned?: boolean; ban_reason?: string | null; avatar_key?: string | null; avatar_custom?: boolean; avatar_url?: string | null };
   plan?: any; usage?: { used: number; limit: number; resets_at?: string };
   limits?: any; subscription?: any; unread_notifications?: number; grace_banner?: string | { message?: string; grace_ends_at?: string } | null;
   // /v1/me also returns the user's payment requests (see backend main.py).
