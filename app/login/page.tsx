@@ -265,6 +265,7 @@ function LoginInner() {
       </AuthLayout>;
     }
     return <AuthLayout>
+      <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">← Back to sign in</Link>
       <div className="text-center">
         <AuthTitle>{otpContext === 'login' ? 'Verify your email to sign in' : `Enter the ${otpLength}-digit code`}</AuthTitle>
         <AuthSub>{otpContext === 'login'
@@ -279,9 +280,6 @@ function LoginInner() {
             <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resendOtp}>{resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}</AuthPill>
           </div>
         </form>
-        <div className="mt-6 flex flex-col items-center gap-3">
-          <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); setOtpHint(''); setTab('signin'); }}>Back to sign in</AuthPill>
-        </div>
         {otpContext === 'register' && <div className="mt-5 flex justify-center text-[13px]">
           <button type="button" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); setOtpHint(''); setTab('register'); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use a different e-mail</button>
         </div>}
