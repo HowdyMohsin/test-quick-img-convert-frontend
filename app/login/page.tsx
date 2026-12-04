@@ -9,7 +9,6 @@ import { Captcha } from '@/components/Captcha';
 import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthField, AuthPasswordField, AuthPill } from '@/components/AuthDesign';
 
 const LOGIN_TIMEOUT_MS = 90_000;
-const SLOW_LOGIN_MS = 8_000;
 
 function LoginInner() {
   const params = useSearchParams();
@@ -27,7 +26,6 @@ function LoginInner() {
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
-  const [slowLogin, setSlowLogin] = useState(false);
   const [otpContext, setOtpContext] = useState<'register' | 'login' | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
@@ -113,8 +111,6 @@ function LoginInner() {
     ev.preventDefault();
     if (!validate()) return;
     setLoading(true);
-    setSlowLogin(false);
-    const slowTimer = setTimeout(() => setSlowLogin(true), SLOW_LOGIN_MS);
     try {
       if (tab === 'register') {
         // Captcha: verify the token server-side first. If the verify
@@ -147,8 +143,8 @@ function LoginInner() {
         setResendCooldown(60);
       } else {
         // The free backend sleeps when idle and can take up to a minute to
-        // wake up — show that instead of hanging silently, and surface a
-        // proper error if it still has not answered after 90 seconds.
+        // wake up — surface a proper error if it still has not answered
+        // after 90 seconds.
         const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('LOGIN_TIMEOUT')), LOGIN_TIMEOUT_MS));
         await Promise.race([
           apiFetch('/v1/auth/login', { method: 'POST', body: { email: email.trim(), password, remember_me: remember } }),
@@ -175,7 +171,6 @@ function LoginInner() {
         setErrors({ form: e?.message || 'Something went wrong. Please try again.' });
       }
     } finally {
-      clearTimeout(slowTimer);
       setLoading(false);
     }
   };
@@ -309,7 +304,6 @@ function LoginInner() {
         <AuthPill type="submit" loading={loading}>{tab === 'register' ? 'Create account' : 'Sign In'}</AuthPill>
         <AuthPill variant="alt" onClick={() => switchTab(tab === 'register' ? 'signin' : 'register')}>{tab === 'register' ? 'Sign In' : 'Create account'}</AuthPill>
       </div>
-      {loading && <p role="status" className="text-center text-sm text-muted">{slowLogin ? 'Waking up the server, please wait…' : tab === 'register' ? 'Creating your account…' : 'Signing in…'}</p>}
     </form>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
   </AuthLayout>;
