@@ -109,19 +109,19 @@ export default function ForgotPasswordPage() {
           value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, codeLength)); setError(''); }} valid={new RegExp(`^\\d{${codeLength}}$`).test(code)} />
         <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
           <AuthPill type="submit" loading={loading}>Verify code</AuthPill>
+          <AuthPill variant="alt" disabled={loading} onClick={async () => {
+            setLoading(true); setError(''); setInfo('');
+            try {
+              const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+              setCodeLength(toCodeLength(res?.code_length, codeLength));
+              setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
+            } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
+            finally { setLoading(false); }
+          }}>Send a new code</AuthPill>
         </div>
       </form>
-      <div className="mt-5 flex items-center justify-between gap-3 text-[13px]">
+      <div className="mt-5 flex justify-center text-[13px]">
         <button type="button" onClick={() => { setStep('email'); setError(''); setInfo(''); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use a different e-mail</button>
-        <AuthPill variant="alt" disabled={loading} onClick={async () => {
-          setLoading(true); setError(''); setInfo('');
-          try {
-            const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
-            setCodeLength(toCodeLength(res?.code_length, codeLength));
-            setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
-          } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
-          finally { setLoading(false); }
-        }}>Send a new code</AuthPill>
       </div>
     </>}
     {step === 'new' && <>
