@@ -55,6 +55,12 @@ const CODE_MESSAGES: Record<string, string> = {
   account_not_found: 'No account exists for that e-mail address.',
   not_found: 'That file could not be found — please upload it again.',
   rate_limited: 'Too many requests — please wait a moment and try again.',
+  // Login 2FA step: a wrong/expired 2FA or recovery code. The
+  // two_factor_required gate itself is never shown — the login page
+  // intercepts it and shows the 2FA prompt instead.
+  two_factor_invalid: 'That code did not work. Check it and try again.',
+  invalid_two_factor_code: 'That code did not work. Check it and try again.',
+  two_factor_expired: 'Your sign-in session expired. Please sign in again.',
 };
 
 export function friendlyErrorMessage(err: unknown, fallback: string = GENERIC_MESSAGE): string {
@@ -153,6 +159,11 @@ export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> 
       // through so the OTP screen can render that many digits.
       code_length: typeof data.code_length === 'number' ? data.code_length
         : (typeof err.code_length === 'number' ? err.code_length : undefined),
+      // The two_factor_required gate carries the short-lived 2FA token
+      // the same way (top level, or inside the error object) — pass it
+      // through so the login page can complete the 2FA step.
+      two_factor_token: typeof data.two_factor_token === 'string' ? data.two_factor_token
+        : (typeof err.two_factor_token === 'string' ? err.two_factor_token : undefined),
     });
   }
   return data as T;

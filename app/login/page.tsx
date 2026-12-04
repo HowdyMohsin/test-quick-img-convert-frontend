@@ -40,6 +40,16 @@ function LoginInner() {
   const [otpHint, setOtpHint] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  // Login 2FA step (owner order 04:49): TOTP authenticator app +
+  // recovery codes ONLY — no email OTP for 2FA, no email-based
+  // recovery/bypass. Set when the login call answers 401
+  // two_factor_required with a short-lived two_factor_token; the
+  // 2FA prompt below is a separate screen from the email-verification
+  // OTP screen (that OTP verifies email, it is not a second factor).
+  const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorError, setTwoFactorError] = useState('');
+  const [twoFactorLoading, setTwoFactorLoading] = useState(false);
   // The verification code's length is FIXED (verify 6, reset 8) and
   // comes from the backend's `code_length`; 6 is the default until a
   // response says otherwise.
@@ -172,6 +182,16 @@ function LoginInner() {
         setResendCooldown(60);
         return;
       }
+      // Login 2FA gate: the password was right and 2FA is enabled, so
+      // no session was created and no email OTP was sent. Show the 2FA
+      // prompt with the short-lived token — the second factor is the
+      // TOTP / recovery code, never an email OTP.
+      if (tab === 'signin' && e?.code === 'two_factor_required' && typeof e?.two_factor_token === 'string' && e.two_factor_token) {
+        setTwoFactorToken(e.two_factor_token);
+        setTwoFactorCode('');
+        setTwoFactorError('');
+        return;
+      }
       if (e?.message === 'REQUEST_TIMEOUT') {
         setErrors({ form: TIMEOUT_MESSAGE });
       } else {
@@ -217,6 +237,45 @@ function LoginInner() {
     }
   };
 
+  // Login 2FA step: one field takes EITHER the 6-digit TOTP code from
+  // the authenticator app OR a recovery code (passkey, long string).
+  // POST /v1/auth/2fa/login creates the session + sets the cookie on
+  // success — the user then goes to the account like a normal login.
+  // No email OTP is sent or verified anywhere in this step, and there
+  // is no email-based 2FA recovery: a lost authenticator app is
+  // recovered only by entering a recovery code here.
+  const verifyTwoFactor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = twoFactorCode.trim();
+    if (!code) { setTwoFactorError('Enter your 2FA code or recovery code.'); return; }
+    // A digits-only entry must be the 6-digit authenticator code;
+    // anything else is treated as a recovery code.
+    if (/^\d+$/.test(code) && code.length !== 6) { setTwoFactorError('Enter the 6-digit code from your authenticator app, or paste a recovery code.'); return; }
+    if (!twoFactorToken) { setTwoFactorError('Your sign-in session expired. Please sign in again.'); return; }
+    setTwoFactorLoading(true);
+    setTwoFactorError('');
+    try {
+      await withRequestTimeout(apiFetch('/v1/auth/2fa/login', { method: 'POST', body: { two_factor_token: twoFactorToken, code } }));
+      router.push(safeNext);
+      router.refresh();
+    } catch (err: any) {
+      if (err?.message === 'REQUEST_TIMEOUT') {
+        setTwoFactorError(TIMEOUT_MESSAGE);
+      } else if (err?.code === 'two_factor_expired') {
+        // The short-lived token ran out — back to the sign-in form so
+        // the user can start over with email + password.
+        setTwoFactorToken(null);
+        setTwoFactorCode('');
+        setTwoFactorError('');
+        setErrors({ form: err?.message || 'Your sign-in session expired. Please sign in again.' });
+      } else {
+        setTwoFactorError(err?.message || 'That code did not work. Check it and try again.');
+      }
+    } finally {
+      setTwoFactorLoading(false);
+    }
+  };
+
   const resendOtp = async () => {
     try {
       const res = await withRequestTimeout(apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } }));
@@ -239,6 +298,27 @@ function LoginInner() {
   };
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+  if (twoFactorToken) {
+    // The 2FA prompt — deliberately a different screen from the
+    // email-verification OTP screen below: this step verifies the
+    // second factor (authenticator app / recovery code), never email.
+    return <AuthLayout>
+      <Link href="/login" onClick={(e) => { e.preventDefault(); setTwoFactorToken(null); setTwoFactorCode(''); setTwoFactorError(''); }} className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">← Back to sign in</Link>
+      <div className="text-center">
+        <AuthTitle>Two-factor authentication</AuthTitle>
+        <AuthSub>Your account has two-factor authentication turned on. Enter the 6-digit code from your authenticator app, or a recovery code, to finish signing in as <strong className="text-ink">{email}</strong>.</AuthSub>
+        <form onSubmit={verifyTwoFactor} className="mt-6 grid gap-[18px] text-left" noValidate>
+          <AuthField label="2FA code or recovery code" name="two-factor-code" autoFocus autoComplete="one-time-code" placeholder="6-digit code or recovery code" maxLength={128}
+            value={twoFactorCode} onChange={(e) => { setTwoFactorCode(e.target.value.trimStart().slice(0, 128)); setTwoFactorError(''); }} error={twoFactorError} />
+          <p className="text-[12.5px] text-muted">Lost your authenticator app? Enter one of your recovery codes here — no code is sent to your email for this step.</p>
+          <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
+            <AuthPill type="submit" loading={twoFactorLoading}>Verify &amp; sign in</AuthPill>
+          </div>
+        </form>
+      </div>
+    </AuthLayout>;
+  }
 
   if (otpContext) {
     // "a 6-digit" but "an 8-digit" — only 8 and 11 take "an" for the
