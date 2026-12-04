@@ -31,7 +31,6 @@ function LoginInner() {
   const [otpContext, setOtpContext] = useState<'register' | 'login' | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const [googleEnabled, setGoogleEnabled] = useState(false);
   // Captcha (test mode) + email OTP verification.
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
@@ -49,10 +48,6 @@ function LoginInner() {
   useEffect(() => { setTab(mode); setErrors({}); setFormHint(''); }, [mode]);
   useEffect(() => {
     fetchMe().then((m) => { if (m?.user) router.replace('/account'); });
-    fetch('/api/v1/site', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.google_enabled || d?.google_client_id) setGoogleEnabled(true); })
-      .catch(() => {});
   }, [router]);
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -243,10 +238,6 @@ function LoginInner() {
     }
   };
 
-  const googleSignIn = () => {
-    setToast('Google sign-in opens in a new window once it is configured.');
-  };
-
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   if (otpContext) {
@@ -291,10 +282,6 @@ function LoginInner() {
   return <AuthLayout>
     <AuthTitle>{tab === 'register' ? 'Create your account' : 'Welcome back'}</AuthTitle>
     <AuthSub>{tab === 'register' ? 'Free forever — 25 conversions a day.' : `Sign in to ${brand.name}.`}</AuthSub>
-    {googleEnabled && <>
-      <div className="mt-6"><AuthPill variant="alt" className="w-full" onClick={googleSignIn}>Continue with Google</AuthPill></div>
-      <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" />or<span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" /></div>
-    </>}
     <form onSubmit={submit} className="mt-6 grid gap-[18px]" noValidate>
       {errors.form && <AuthMsg kind="error">{errors.form}{formHint && <span className="mt-1 block text-[12.5px] opacity-80">{formHint}</span>}</AuthMsg>}
       {resetDone && tab === 'signin' && <AuthMsg kind="ok">Your password has been reset. Please sign in.</AuthMsg>}
