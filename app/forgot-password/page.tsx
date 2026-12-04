@@ -2,12 +2,14 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, toCodeLength } from '@/lib/api';
 import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthField, AuthPasswordField, AuthPill } from '@/components/AuthDesign';
 
 // Forgot-password flow (real e-mail OTP, user order 2026-12-04): the
-// backend emails the 8-digit reset code — it is NEVER shown on screen.
+// backend emails the reset code — it is NEVER shown on screen.
 // Steps: 1) e-mail → 2) code (from the e-mail) → 3) new + confirm password.
+// The code's length comes from the backend (admin setting — 6, 8 or
+// more); 8 is the default until a response says otherwise.
 type Step = 'email' | 'otp' | 'new';
 
 export default function ForgotPasswordPage() {
@@ -15,6 +17,7 @@ export default function ForgotPasswordPage() {
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  const [codeLength, setCodeLength] = useState(8);
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -29,10 +32,14 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError('');
     try {
-      // The 8-digit code is emailed by the backend — it is never in
-      // this response. Tell the user where to find it.
-      const res = await apiFetch<{ ok?: boolean; email_sent?: boolean; message?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
-      setInfo(res?.message || `We sent an 8-digit code to ${email.trim()}. Check your inbox (and spam folder).`);
+      // The reset code is emailed by the backend — it is never in
+      // this response. Tell the user where to find it. The backend
+      // also sends the code's length (code_length); use it, falling
+      // back to 8 when it is absent.
+      const res = await apiFetch<{ ok?: boolean; email_sent?: boolean; message?: string; code_length?: number }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+      const n = toCodeLength(res?.code_length, 8);
+      setCodeLength(n);
+      setInfo(res?.message || `We sent ${n === 8 || n === 11 ? 'an' : 'a'} ${n}-digit code to ${email.trim()}. Check your inbox (and spam folder).`);
       setCode('');
       setStep('otp');
     } catch (err: any) {
@@ -44,7 +51,7 @@ export default function ForgotPasswordPage() {
 
   const verifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{8}$/.test(code.trim())) { setError('Enter the 8-digit code.'); return; }
+    if (!new RegExp(`^\\d{${codeLength}}$`).test(code.trim())) { setError(`Enter the ${codeLength}-digit code.`); return; }
     setLoading(true);
     setError('');
     try {
@@ -94,12 +101,12 @@ export default function ForgotPasswordPage() {
     {step === 'otp' && <>
       <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] hover:underline">← Back to sign in</Link>
       <AuthTitle>Enter your reset code</AuthTitle>
-      <AuthSub>We sent an 8-digit code to <strong className="text-ink">{email.trim()}</strong>. Enter it below to continue.</AuthSub>
+      <AuthSub>We sent {codeLength === 8 || codeLength === 11 ? 'an' : 'a'} {codeLength}-digit code to <strong className="text-ink">{email.trim()}</strong>. Enter it below to continue.</AuthSub>
       <form onSubmit={verifyCode} className="mt-6 grid gap-[18px]" noValidate>
         {error && <AuthMsg kind="error">{error}</AuthMsg>}
         {info && <AuthMsg kind="info">{info}</AuthMsg>}
-        <AuthField label="Reset code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="12345678" maxLength={8}
-          value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 8)); setError(''); }} valid={/^\d{8}$/.test(code)} />
+        <AuthField label="Reset code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder={'123456789012'.slice(0, codeLength)} maxLength={codeLength}
+          value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, codeLength)); setError(''); }} valid={new RegExp(`^\\d{${codeLength}}$`).test(code)} />
         <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
           <AuthPill type="submit" loading={loading}>Verify code</AuthPill>
         </div>
@@ -109,7 +116,8 @@ export default function ForgotPasswordPage() {
         <button type="button" disabled={loading} onClick={async () => {
           setLoading(true); setError(''); setInfo('');
           try {
-            const res = await apiFetch<{ ok?: boolean; message?: string }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+            const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+            setCodeLength(toCodeLength(res?.code_length, codeLength));
             setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
           } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
           finally { setLoading(false); }

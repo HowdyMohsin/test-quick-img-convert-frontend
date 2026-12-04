@@ -2,6 +2,15 @@
 // (rewritten to the backend); auth cookies are HttpOnly and never read in JS.
 export interface ApiError { code: string; message: string; hint?: string }
 
+// The code length the backend was configured with (admin setting) for
+// an email OTP: the backend sends `code_length` with the responses
+// that issue a code (register, login 403 email_not_verified, forgot,
+// resends). Anything absent or out of range falls back to the
+// caller's default (6 for verification, 8 for reset).
+export function toCodeLength(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 4 && v <= 12 ? v : fallback;
+}
+
 // API list shapes are never trusted blindly: an error envelope, a wrapped
 // object, or a future backend change must never turn a list into a
 // non-array that crashes a .map/.filter during render. Anything that is
@@ -120,6 +129,11 @@ export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> 
       // resend_cooldown's retry_after) — pass it through so callers can
       // surface the exact wait instead of guessing.
       retry_after: typeof data.retry_after === 'number' ? data.retry_after : undefined,
+      // The email_not_verified gate carries the configured OTP length
+      // the same way (top level, or inside the error object) — pass it
+      // through so the OTP screen can render that many digits.
+      code_length: typeof data.code_length === 'number' ? data.code_length
+        : (typeof err.code_length === 'number' ? err.code_length : undefined),
     });
   }
   return data as T;

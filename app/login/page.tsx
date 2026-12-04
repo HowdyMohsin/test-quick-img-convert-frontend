@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { apiFetch, fetchMe } from '@/lib/api';
+import { apiFetch, fetchMe, toCodeLength } from '@/lib/api';
 import { brand } from '@/lib/brand';
 import { Toast } from '@/components/ui';
 import { Captcha } from '@/components/Captcha';
@@ -37,6 +37,10 @@ function LoginInner() {
   const [otpError, setOtpError] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  // The verification code's length comes from the backend (admin
+  // setting — 6, 8 or more); 6 is the default until a response says
+  // otherwise.
+  const [otpLength, setOtpLength] = useState(6);
 
   useEffect(() => { setTab(mode); setErrors({}); }, [mode]);
   useEffect(() => {
@@ -128,17 +132,18 @@ function LoginInner() {
             console.warn('[captcha] verify endpoint unavailable, continuing in test mode:', err);
           }
         }
-        const res = await apiFetch<{ require_email_verification?: boolean }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } });
+        const res = await apiFetch<{ require_email_verification?: boolean; code_length?: number }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } });
         // Email verification is ON (user order 2026-12-04): a fresh
-        // 6-digit code is emailed at registration and the account stays
-        // unverified until it is entered — show the OTP screen. A
-        // session already exists, so the user can still go to their
-        // account from there.
+        // code is emailed at registration (its length comes from the
+        // backend) and the account stays unverified until it is
+        // entered — show the OTP screen. A session already exists, so
+        // the user can still go to their account from there.
         if (res?.require_email_verification === false) {
           router.push('/account');
           router.refresh();
           return;
         }
+        setOtpLength(toCodeLength(res?.code_length, 6));
         setOtpContext('register');
         setResendCooldown(60);
       } else {
@@ -156,11 +161,12 @@ function LoginInner() {
     } catch (e: any) {
       // Unverified account: the password was right, but the email is
       // not verified — no session was created. Show the OTP screen for
-      // the email just typed (a fresh 6-digit code was emailed); never
-      // a generic error here.
+      // the email just typed (a fresh code was emailed, its length in
+      // the 403 body); never a generic error here.
       if (tab === 'signin' && e?.code === 'email_not_verified') {
         setOtpCode('');
         setOtpError('');
+        setOtpLength(toCodeLength(e?.code_length, 6));
         setOtpContext('login');
         setResendCooldown(60);
         return;
@@ -182,7 +188,7 @@ function LoginInner() {
 
   const verifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(otpCode.trim())) { setOtpError('Enter the 6-digit code.'); return; }
+    if (!new RegExp(`^\\d{${otpLength}}$`).test(otpCode.trim())) { setOtpError(`Enter the ${otpLength}-digit code.`); return; }
     setOtpLoading(true);
     setOtpError('');
     try {
@@ -207,7 +213,8 @@ function LoginInner() {
 
   const resendOtp = async () => {
     try {
-      await apiFetch('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } });
+      const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } });
+      setOtpLength(toCodeLength(res?.code_length, otpLength));
       setResendCooldown(60);
       setToast('A new code was sent.');
     } catch (err: any) {
@@ -230,6 +237,9 @@ function LoginInner() {
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   if (otpContext) {
+    // "a 6-digit" but "an 8-digit" — only 8 and 11 take "an" for the
+    // lengths the admin can set.
+    const codeArticle = otpLength === 8 || otpLength === 11 ? 'an' : 'a';
     if (otpVerified) {
       return <AuthLayout>
         <div className="text-center">
@@ -243,13 +253,13 @@ function LoginInner() {
     }
     return <AuthLayout>
       <div className="text-center">
-        <AuthTitle>{otpContext === 'login' ? 'Verify your email to sign in' : 'Enter the 6-digit code'}</AuthTitle>
+        <AuthTitle>{otpContext === 'login' ? 'Verify your email to sign in' : `Enter the ${otpLength}-digit code`}</AuthTitle>
         <AuthSub>{otpContext === 'login'
-          ? <>Your email is not verified yet. We sent a 6-digit code to <strong className="text-ink">{email}</strong> — enter it below to sign in.</>
-          : <>We sent a 6-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</>}</AuthSub>
+          ? <>Your email is not verified yet. We sent {codeArticle} {otpLength}-digit code to <strong className="text-ink">{email}</strong> — enter it below to sign in.</>
+          : <>We sent {codeArticle} {otpLength}-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</>}</AuthSub>
         <form onSubmit={verifyOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
-          <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6}
-            value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setOtpError(''); }} error={otpError} />
+          <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder={'123456789012'.slice(0, otpLength)} maxLength={otpLength}
+            value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, otpLength)); setOtpError(''); }} error={otpError} />
           <div className="flex flex-wrap justify-center gap-3.5"><AuthPill type="submit" loading={otpLoading}>Verify email</AuthPill></div>
         </form>
         {otpContext === 'register' && <p className="mt-4 text-xs leading-relaxed text-muted">We also sent a verification link to {email} — you can use either the code or the link. You are already signed in.</p>}
