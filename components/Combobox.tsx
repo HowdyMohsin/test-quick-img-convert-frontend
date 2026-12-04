@@ -103,7 +103,7 @@ export function Combobox({ label, placeholder, options, value, onChange, disable
               const idx = flat.indexOf(o);
               return <li key={o.value} id={`${id}-opt-${o.value}`} role="option" aria-selected={value === o.value}
                 onMouseDown={(e) => { e.preventDefault(); choose(o.value); }}
-                className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm ${idx === active ? 'bg-indigo-50 text-ink' : 'text-ink'} ${value === o.value ? 'font-bold' : ''}`}>
+                className={`flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm ${idx === active ? 'bg-indigo-50 dark:bg-indigo-950 text-ink' : 'text-ink'} ${value === o.value ? 'font-bold' : ''}`}>
                 <span className="min-w-0 truncate">{o.label}</span>
                 {o.targets?.length ? (
                   <span className="flex shrink-0 items-center gap-1" title={`Converts to ${o.targets.map((t) => t.toUpperCase()).join(', ')}`}>

@@ -845,7 +845,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       <button onClick={() => openInEditor(f)} aria-label="Edit in image editor" title={editorAllowed ? 'Edit in image editor' : 'Image editor — Basic and Pro only'} className={PAIR_ACTION}>{editorAllowed ? <Pencil className="h-4 w-4" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />} Edit</button>
     )}
     {isImagePair && features?.compare && canCompare(f) && (
-      <button onClick={() => (compareFile?.id === f.id ? closeCompare() : openCompare(f))} aria-label={`Compare original and converted ${outputName(f)}`} aria-pressed={compareFile?.id === f.id} title="Compare original and converted" className={`${PAIR_ACTION} ${compareFile?.id === f.id ? 'border-primary bg-[#eef2ff] text-primary' : ''}`}><SlidersHorizontal className="h-4 w-4" aria-hidden /> Compare</button>
+      <button onClick={() => (compareFile?.id === f.id ? closeCompare() : openCompare(f))} aria-label={`Compare original and converted ${outputName(f)}`} aria-pressed={compareFile?.id === f.id} title="Compare original and converted" className={`${PAIR_ACTION} ${compareFile?.id === f.id ? 'border-primary bg-[#eef2ff] dark:bg-indigo-950 text-primary' : ''}`}><SlidersHorizontal className="h-4 w-4" aria-hidden /> Compare</button>
     )}
     {isImagePair && !features?.compare && (
       <button onClick={() => setPaywallFeature('Before/After compare')} aria-label="Compare original and converted — Basic and Pro only" title="Compare — Basic and Pro only" className={PAIR_ACTION}><Lock className="h-4 w-4" aria-hidden /> Compare</button>
@@ -864,20 +864,20 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   // Labelled action-button classes in the reference design's file-item
   // look (View / Rename / Trash / Convert / Download / Re-convert).
   // The shared icon-only buttons stay on the home page.
-  const PAIR_ACTION = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-primary hover:bg-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 dark:bg-slate-800 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-primary hover:bg-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
   const PAIR_ACTION_PRIMARY = 'inline-flex items-center gap-1.5 rounded-[10px] border border-primary bg-primary px-3 py-2 text-[13px] font-semibold text-white transition-all hover:bg-primaryDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
   const PAIR_ACTION_GREEN = 'inline-flex items-center gap-1.5 rounded-[10px] border border-success bg-success px-3 py-2 text-[13px] font-semibold text-white transition-all hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-  const PAIR_ACTION_WARN = 'inline-flex items-center gap-1.5 rounded-[10px] border border-warn bg-surface px-3 py-2 text-[13px] font-semibold text-warn transition-all hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-  const PAIR_ACTION_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-danger hover:bg-red-50 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_WARN = 'inline-flex items-center gap-1.5 rounded-[10px] border border-warn bg-surface px-3 py-2 text-[13px] font-semibold text-warn transition-all hover:bg-amber-50 dark:hover:bg-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_ACTION_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-line bg-gray-50 dark:bg-slate-800 px-3 py-2 text-[13px] font-semibold text-muted transition-all hover:border-danger hover:bg-red-50 dark:hover:bg-red-950 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
   // Section-header buttons (design: Convert All / Delete All).
-  const PAIR_HEADER_CONVERT = 'inline-flex items-center gap-1.5 rounded-[10px] border border-[#eef2ff] bg-[#eef2ff] px-3 py-1.5 text-[13px] font-semibold text-primary transition-all hover:border-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-  const PAIR_HEADER_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-red-200 bg-red-50 px-3 py-1.5 text-[13px] font-semibold text-danger transition-all hover:border-danger hover:bg-danger hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_HEADER_CONVERT = 'inline-flex items-center gap-1.5 rounded-[10px] border border-[#eef2ff] dark:border-indigo-900 bg-[#eef2ff] dark:bg-indigo-950 px-3 py-1.5 text-[13px] font-semibold text-primary transition-all hover:border-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const PAIR_HEADER_DELETE = 'inline-flex items-center gap-1.5 rounded-[10px] border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950 px-3 py-1.5 text-[13px] font-semibold text-danger transition-all hover:border-danger hover:bg-danger hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
   // 56px thumb in the design's file-item look. The shared FileThumb is
   // 48px and used by the home page too — the pair page must not change it.
   const PairThumb = ({ kind, label, done }: { kind: 'image' | 'audio' | 'video' | 'pdf' | 'file'; label: string; done?: boolean }) => {
     const Icon = { image: ImageIcon, audio: Music, video: Video, pdf: FileText, file: FileIcon }[kind];
-    return <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${done ? 'bg-green-50 text-success' : 'bg-[#eef2ff] text-primary'}`} aria-hidden title={label}><Icon className="h-7 w-7" /></div>;
+    return <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${done ? 'bg-green-50 dark:bg-green-950 text-success' : 'bg-[#eef2ff] dark:bg-indigo-950 text-primary'}`} aria-hidden title={label}><Icon className="h-7 w-7" /></div>;
   };
 
   // Per-file Convert (the design shows a Convert button on every
@@ -951,7 +951,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   // height.
   const settingsCard = (
     <div className="self-start overflow-hidden rounded-[20px] border border-line bg-surface shadow-md lg:col-start-2">
-      <div className="flex items-center justify-between border-b border-line bg-gray-50 px-6 py-5">
+      <div className="flex items-center justify-between border-b border-line bg-gray-50 dark:bg-slate-800 px-6 py-5">
         <h3 className="text-[15px] font-bold text-ink">Conversion Settings</h3>
         <span className="text-xs font-semibold text-muted">Applies to all</span>
       </div>
@@ -961,7 +961,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-semibold text-ink" htmlFor="pair-quality">Image Quality</label>
-                <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.quality ?? 85}%</span>
+                <span className="rounded-md bg-[#eef2ff] dark:bg-indigo-950 px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.quality ?? 85}%</span>
               </div>
               <input id="pair-quality" type="range" min={10} max={100} value={firstPending?.quality ?? 85} onChange={(e) => setAll({ quality: Number(e.target.value) })} className="pair-range" aria-label="Output quality" />
             </div>
@@ -971,7 +971,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
               <div className="flex items-center justify-between">
                 <label className="text-sm font-semibold text-ink" htmlFor="pair-compress">Compress level</label>
                 <span className="flex items-center gap-2">
-                  <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{(firstPending?.compressEnabled ?? true) ? `${firstPending?.compress ?? 60}%` : 'off'}</span>
+                  <span className="rounded-md bg-[#eef2ff] dark:bg-indigo-950 px-2.5 py-1 text-sm font-bold text-primary">{(firstPending?.compressEnabled ?? true) ? `${firstPending?.compress ?? 60}%` : 'off'}</span>
                   {features?.compress_toggle && <Switch checked={firstPending?.compressEnabled ?? true} onChange={(v) => setAll({ compressEnabled: v })} label="Compression on or off" />}
                 </span>
               </div>
@@ -1055,7 +1055,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <label className="text-sm font-semibold text-ink" htmlFor="pair-crf">CRF (quality)</label>
-              <span className="rounded-md bg-[#eef2ff] px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.crf ?? 23}</span>
+              <span className="rounded-md bg-[#eef2ff] dark:bg-indigo-950 px-2.5 py-1 text-sm font-bold text-primary">{firstPending?.crf ?? 23}</span>
             </div>
             <input id="pair-crf" type="range" min={18} max={32} value={firstPending?.crf ?? 23} onChange={(e) => setAll({ crf: Number(e.target.value) })} className="pair-range" aria-label="CRF quality" />
           </div>
@@ -1115,13 +1115,13 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed px-4 py-12 text-center shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dragOver ? 'border-primary bg-[#eef2ff]' : 'border-line bg-surface hover:border-primary/60 hover:bg-[#eef2ff]/50'}`}>
-          <span className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-gray-50 text-primary shadow-sm"><Upload className="h-6 w-6" aria-hidden /></span>
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 border-dashed px-4 py-12 text-center shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dragOver ? 'border-primary bg-[#eef2ff] dark:bg-indigo-950' : 'border-line bg-surface hover:border-primary/60 hover:bg-[#eef2ff] dark:hover:bg-indigo-950/50'}`}>
+          <span className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-gray-50 dark:bg-slate-800 text-primary shadow-sm"><Upload className="h-6 w-6" aria-hidden /></span>
           <p className="text-lg font-bold tracking-[-0.01em] text-ink">Drop your {from.label} files here</p>
           <p className="text-sm text-muted">or <span className="font-bold text-primary underline">browse your files</span> — {from.label} to {to.label} in seconds</p>
           {/* Limits pill — the existing dynamic plan-based limits, not
               the reference's hardcoded text. */}
-          <p className="mt-3 inline-block rounded-full bg-gray-50 px-4 py-1.5 text-xs font-medium text-muted">Accepted: {acceptExts} · Up to {batchLimit} files · Max {from.category === 'Video' ? '500' : from.category === 'Audio' ? '100' : '200'} MB · {remaining} left today</p>
+          <p className="mt-3 inline-block rounded-full bg-gray-50 dark:bg-slate-800 px-4 py-1.5 text-xs font-medium text-muted">Accepted: {acceptExts} · Up to {batchLimit} files · Max {from.category === 'Video' ? '500' : from.category === 'Audio' ? '100' : '200'} MB · {remaining} left today</p>
           <input ref={inputRef} type="file" accept={acceptExts} multiple className="hidden" aria-hidden
             onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         </div>
@@ -1141,7 +1141,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         <div className="rounded-[20px] border border-line bg-surface p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <h4 className="text-base font-bold text-ink">Change converter</h4>
-            <span className="rounded-md bg-[#eef2ff] px-2 py-0.5 text-[13px] font-semibold text-primary">{from.label} → {to.label}</span>
+            <span className="rounded-md bg-[#eef2ff] dark:bg-indigo-950 px-2 py-0.5 text-[13px] font-semibold text-primary">{from.label} → {to.label}</span>
           </div>
           <HeroPicker catalog={catalog} layout="bar" initialFrom={from.slug} initialTo={to.slug} lockedFrom={files.length > 0} />
         </div>
@@ -1160,7 +1160,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             <div className="flex flex-wrap items-center justify-between gap-3 px-1">
               <div className="flex items-center gap-3">
                 <h4 className="text-base font-bold text-ink">Uploaded Files</h4>
-                <span className="rounded-md bg-[#eef2ff] px-2 py-0.5 text-[13px] font-semibold text-primary">{pendingFiles.length} file{pendingFiles.length === 1 ? '' : 's'}</span>
+                <span className="rounded-md bg-[#eef2ff] dark:bg-indigo-950 px-2 py-0.5 text-[13px] font-semibold text-primary">{pendingFiles.length} file{pendingFiles.length === 1 ? '' : 's'}</span>
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => void convertAll()} disabled={running || readyFiles.length === 0} className={PAIR_HEADER_CONVERT}>
@@ -1227,7 +1227,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             <p className="mt-3 text-sm text-warn">Partial success: {doneFiles} converted, {failedFiles} failed. You can retry the failed files.</p>
           )}
           {limitHit && (
-            <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4">
+            <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 dark:bg-amber-950 p-4">
               <p className="text-sm font-bold text-ink">You have reached your daily limit</p>
               <p className="mt-1 text-sm text-muted">Upgrade to convert more today, or come back tomorrow when your limit resets.</p>
               <a href="/pricing" className="mt-2 inline-block rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">See plans</a>
@@ -1241,7 +1241,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
           <div className="flex flex-wrap items-center justify-between gap-3 px-1">
             <div className="flex items-center gap-3">
               <h3 className="text-base font-bold text-ink">Converted Files</h3>
-              <span className="rounded-md bg-green-50 px-2 py-0.5 text-[13px] font-semibold text-success">{convertedFiles.length} file{convertedFiles.length === 1 ? '' : 's'}</span>
+              <span className="rounded-md bg-green-50 dark:bg-green-950 px-2 py-0.5 text-[13px] font-semibold text-success">{convertedFiles.length} file{convertedFiles.length === 1 ? '' : 's'}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-card bg-soft p-1" role="group" aria-label="Converted files view">
@@ -1317,7 +1317,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         <ul className="mt-4 space-y-3">
           {infoBullets.map((b) => (
             <li key={b} className="flex items-start gap-2.5 text-sm text-muted">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-50 text-success"><Check className="h-3 w-3" aria-hidden /></span>
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-green-50 dark:bg-green-950 text-success"><Check className="h-3 w-3" aria-hidden /></span>
               <span>{b}</span>
             </li>
           ))}

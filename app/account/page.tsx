@@ -209,7 +209,7 @@ function AccountInner() {
       <h1 className="text-3xl font-extrabold text-ink">My account</h1>
       <Button variant="secondary" onClick={signOut} loading={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</Button>
     </div>
-    {me?.grace_banner && <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4 text-sm"><p className="font-bold text-ink">Payment past due</p><p className="mt-1 text-muted">{me.grace_banner}</p></div>}
+    {me?.grace_banner && <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 dark:bg-amber-950 p-4 text-sm"><p className="font-bold text-ink">Payment past due</p><p className="mt-1 text-muted">{me.grace_banner}</p></div>}
     <div className="mt-6 grid gap-6 lg:grid-cols-[240px_1fr]">
       <div className="lg:sticky lg:top-20 lg:self-start">
         <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
@@ -356,7 +356,7 @@ function AccountInner() {
             ) : notifications.length === 0 ? <p className="mt-3 text-sm text-muted">No notifications yet.</p> : (
               <ul className="mt-3 space-y-3">
                 {notifications.map((n: any, i: number) => (
-                  <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50/50'}`}>
+                  <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
                     <p className="font-semibold text-ink">{n.title}</p>
                     {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
                     <p className="mt-1 text-xs text-muted">{n.created_at ? new Date(n.created_at).toLocaleString() : ''}</p>

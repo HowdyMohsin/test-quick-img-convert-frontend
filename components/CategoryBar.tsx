@@ -84,7 +84,7 @@ export function CategoryBar({ value, onChange, disabled = false, search }: { val
               {searchResults.map((f) => (
                 <li key={f.slug} role="option" aria-selected={false}
                   onMouseDown={(e) => { e.preventDefault(); chooseSearch(f.slug); }}
-                  className="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm text-ink hover:bg-indigo-50">
+                  className="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm text-ink hover:bg-indigo-50 dark:hover:bg-indigo-950">
                   <span className="min-w-0 truncate">{f.label}</span>
                   <span className="shrink-0 rounded bg-soft px-2 py-0.5 text-xs font-semibold text-muted">{f.category}</span>
                 </li>

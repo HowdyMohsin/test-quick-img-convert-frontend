@@ -667,7 +667,7 @@ export default function EditorClient() {
         <div className="w-full">
         <h1 className="text-3xl font-extrabold tracking-tight text-ink">Image editor</h1>
         <Card className="mt-6 p-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50" aria-hidden><Lock className="h-7 w-7 text-primary" /></div>
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950" aria-hidden><Lock className="h-7 w-7 text-primary" /></div>
           <h2 className="text-xl font-bold text-ink">The image editor is a Basic &amp; Pro feature</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted">
             {plan ? `Your current plan is ${plan}. ` : ''}Upgrade to Basic or Pro to draw, crop, resize, rotate and adjust your images right in the browser.
@@ -706,7 +706,7 @@ export default function EditorClient() {
         <h1 className="text-3xl font-extrabold tracking-tight text-ink">Image editor</h1>
         <p className="mt-2 text-sm text-muted">Draw, crop, resize, rotate and adjust an image — everything runs in your browser.</p>
         <div
-          className={`mt-6 rounded-card-lg border-2 border-dashed p-10 text-center transition-colors ${dragOver ? 'border-primary bg-indigo-50' : 'border-line bg-surface'}`}
+          className={`mt-6 rounded-card-lg border-2 border-dashed p-10 text-center transition-colors ${dragOver ? 'border-primary bg-indigo-50 dark:bg-indigo-950' : 'border-line bg-surface'}`}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => {
@@ -716,7 +716,7 @@ export default function EditorClient() {
             if (f) void loadLocalFile(f);
           }}
         >
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50" aria-hidden><ImageIcon className="h-7 w-7 text-primary" /></div>
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950" aria-hidden><ImageIcon className="h-7 w-7 text-primary" /></div>
           <p className="font-bold text-ink">Drop an image here, or choose one</p>
           <p className="mt-1 text-sm text-muted">PNG, JPG, WEBP, GIF, AVIF and more. Your image never leaves your browser.</p>
           <input
@@ -951,7 +951,7 @@ export default function EditorClient() {
           <div className="flex min-h-[320px] items-center justify-center overflow-auto">
             <canvas
               ref={viewRef}
-              className="max-h-[75vh] max-w-full rounded bg-white shadow-card"
+              className="max-h-[75vh] max-w-full rounded bg-white dark:bg-slate-900 shadow-card"
               style={{ touchAction: 'none', cursor: tool === 'crop' ? 'crosshair' : 'crosshair' }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}

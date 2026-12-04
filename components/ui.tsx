@@ -78,7 +78,7 @@ export function Select({ label, error, children, id, ...rest }: React.SelectHTML
 
 // ---- Badge / Card / Skeleton / EmptyState ----
 export function Badge({ children, tone = 'soft', className = '' }: { children: React.ReactNode; tone?: 'soft' | 'success' | 'warn' | 'danger' | 'primary'; className?: string }) {
-  const tones = { soft: 'bg-soft text-ink', success: 'bg-green-50 text-success', warn: 'bg-amber-50 text-warn', danger: 'bg-red-50 text-danger', primary: 'bg-indigo-50 text-primary' };
+  const tones = { soft: 'bg-soft text-ink', success: 'bg-green-50 dark:bg-green-950 text-success dark:text-green-400', warn: 'bg-amber-50 dark:bg-amber-950 text-warn dark:text-amber-400', danger: 'bg-red-50 dark:bg-red-950 text-danger dark:text-red-400', primary: 'bg-indigo-50 dark:bg-indigo-950 text-primary' };
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]} ${className}`}>{children}</span>;
 }
 
@@ -102,7 +102,7 @@ export function Skeleton({ className = '' }: { className?: string }) {
 
 export function EmptyState({ title, body, action }: { title: string; body?: string; action?: React.ReactNode }) {
   return <div className="flex flex-col items-center justify-center rounded-card-lg border border-dashed border-line bg-soft/50 px-6 py-12 text-center">
-    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50" aria-hidden><Upload className="h-7 w-7 text-primary" /></div>
+    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950" aria-hidden><Upload className="h-7 w-7 text-primary" /></div>
     <h3 className="text-base font-bold text-ink">{title}</h3>
     {body && <p className="mt-1 max-w-sm text-sm text-muted">{body}</p>}
     {action && <div className="mt-4">{action}</div>}
@@ -315,7 +315,7 @@ export function CompareSlider({ beforeLabel, afterLabel, beforeSrc, afterSrc }: 
   if (!beforeSrc || !afterSrc) {
     return <div className="relative overflow-hidden rounded-card-lg border border-line" role="group" aria-label="Before and after comparison">
       <div className="flex h-48 items-center justify-center bg-soft text-sm text-muted">{beforeLabel}</div>
-      <div className="absolute inset-y-0 left-0 overflow-hidden bg-indigo-50" style={{ width: `${pos}%` }}>
+      <div className="absolute inset-y-0 left-0 overflow-hidden bg-indigo-50 dark:bg-indigo-950" style={{ width: `${pos}%` }}>
         <div className="flex h-48 w-full items-center justify-center text-sm text-ink">{afterLabel}</div>
       </div>
       <input type="range" min={0} max={100} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Compare before and after"

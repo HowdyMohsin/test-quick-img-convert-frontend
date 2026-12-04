@@ -63,7 +63,7 @@ export default async function HomePage() {
           { n: '3', t: 'Download the result', b: 'Download each file, or everything at once as a ZIP. Files delete themselves after 24 hours.' },
         ].map((s) => (
           <Card key={s.n} className="p-5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-base font-extrabold text-primary">{s.n}</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 text-base font-extrabold text-primary">{s.n}</span>
             <h3 className="mt-3 text-base font-bold text-ink">{s.t}</h3>
             <p className="mt-1 text-sm text-muted">{s.b}</p>
           </Card>

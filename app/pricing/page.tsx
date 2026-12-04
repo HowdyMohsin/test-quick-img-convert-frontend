@@ -161,13 +161,13 @@ function PricingInner() {
     </div>
 
     {verifyPrompt && (
-      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-warn/40 bg-amber-50 p-4 text-sm">
+      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-warn/40 bg-amber-50 dark:bg-amber-950 p-4 text-sm">
         <p className="font-bold text-ink">Verify your email first</p>
         <p className="mt-1 text-muted">Please verify your email address before starting a checkout. Check your inbox for the verification link, or resend it from your account page.</p>
       </div>
     )}
     {pending && (
-      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-success/40 bg-green-50 p-4 text-sm">
+      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-success/40 bg-green-50 dark:bg-green-950 p-4 text-sm">
         <p className="font-bold text-ink">Payment submitted — pending approval</p>
         <p className="mt-1 text-muted">Your payment request is pending. Approval usually takes up to 24 hours. You can track it in your account under Plan and billing.</p>
       </div>

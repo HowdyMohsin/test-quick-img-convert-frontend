@@ -67,7 +67,7 @@ export function AllFormats({ catalog, loading }: { catalog: Catalog; loading?: b
           const shown = expanded[f.slug] ? targets : targets.slice(0, 6);
           return <article key={f.slug} data-format-letter={f.label[0].toUpperCase()} className="rounded-card-lg border border-line bg-surface p-5 shadow-card">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card bg-indigo-50 text-primary" aria-hidden>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card bg-indigo-50 dark:bg-indigo-950 text-primary" aria-hidden>
                 {(() => { const FormatIcon = iconForFormat(f.slug, f.category); return <FormatIcon className="h-5 w-5" />; })()}
               </span>
               <h3 className="min-w-0 flex-1 text-base font-bold text-ink">{f.label}</h3>

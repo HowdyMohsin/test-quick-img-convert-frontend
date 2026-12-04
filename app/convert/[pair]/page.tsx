@@ -115,7 +115,7 @@ export default async function ConvertPage({ params }: { params: { pair: string }
             { n: '3', t: `Download your ${to.label} file`, b: 'Press Convert all, then download each file or everything together as a ZIP.' },
           ].map((s) => (
             <Card key={s.n} className="p-5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-base font-extrabold text-primary">{s.n}</span>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950 text-base font-extrabold text-primary">{s.n}</span>
               <h3 className="mt-3 text-base font-bold text-ink">{s.t}</h3>
               <p className="mt-1 text-sm text-muted">{s.b}</p>
             </Card>

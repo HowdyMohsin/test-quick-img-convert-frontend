@@ -2,7 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
+/* Theme tokens: light by default, dark when the OS / browser prefers a
+   dark color scheme. Tailwind's `dark:` variants use the same media query
+   (darkMode: 'media' in tailwind.config.js), so the whole site — light and
+   dark — follows the system theme automatically, with no toggle and no JS.
+   The indigo primary is one step lighter in dark mode (#6366F1) so indigo
+   text stays readable on the dark surface while white button text on it
+   keeps ~4.5:1 contrast. */
+:root {
+  color-scheme: light dark;
+  --color-primary: 79 70 229;
+  --color-primary-dark: 67 56 202;
+  --color-ink: 15 23 42;
+  --color-muted: 100 116 139;
+  --color-surface: 255 255 255;
+  --color-soft: 241 245 249;
+  --color-line: 226 232 240;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-primary: 99 102 241;
+    --color-primary-dark: 79 70 229;
+    --color-ink: 226 232 240;
+    --color-muted: 148 163 184;
+    --color-surface: 15 23 42;
+    --color-soft: 30 41 59;
+    --color-line: 51 65 85;
+  }
+  /* Dark scrollbars (page + dropdowns) so the light track/thumb do not glare. */
+  html { scrollbar-color: #6366F1 #1E293B; }
+  ::-webkit-scrollbar-track { background: #1E293B; }
+  ::-webkit-scrollbar-thumb { background: #6366F1; border-color: #1E293B; }
+  ::-webkit-scrollbar-thumb:hover { background: #818CF8; }
+  /* Pair tool range sliders: dark track, white thumb ring stays visible. */
+  .pair-range { background: #334155; }
+  .pair-range::-moz-range-track { background: #334155; }
+}
 html { scroll-behavior: smooth; }
 /* The page must never scroll sideways at any width: one element wider than
    the viewport (an ad, a long unbroken string, a wide table) used to let

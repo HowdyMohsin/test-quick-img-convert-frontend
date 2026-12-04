@@ -29,8 +29,8 @@ function WaveHorizontal() {
 
 // ---- Layout ----
 export function AuthLayout({ children }: { children: React.ReactNode }) {
-  return <div className="font-raleway grid min-h-[calc(100vh-4rem)] place-items-center bg-[#e6e9ef] px-3.5 py-8 sm:p-8">
-    <div className="w-full max-w-[1000px] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_60px_rgba(20,40,90,.22)] lg:grid lg:min-h-[660px] lg:grid-cols-[42%_58%]">
+  return <div className="font-raleway grid min-h-[calc(100vh-4rem)] place-items-center bg-[#e6e9ef] dark:bg-[#0B1220] px-3.5 py-8 sm:p-8">
+    <div className="w-full max-w-[1000px] overflow-hidden rounded-[22px] bg-surface shadow-[0_24px_60px_rgba(20,40,90,.22)] dark:shadow-[0_24px_60px_rgba(0,0,0,.5)] lg:grid lg:min-h-[660px] lg:grid-cols-[42%_58%]">
       <aside className="relative flex flex-col items-center justify-between bg-[linear-gradient(180deg,#0a4aa6_0%,#1b78e6_58%,#2b9bff_100%)] px-6 pb-[78px] pt-[30px] text-center text-white lg:px-[34px] lg:pb-7 lg:pt-12">
         <div>
           <div className="text-[21px] font-semibold tracking-[0.01em]">Welcome to</div>
@@ -68,9 +68,9 @@ export function AuthSub({ children }: { children: React.ReactNode }) {
 // ---- Message box (error / info / ok) ----
 export function AuthMsg({ kind, children }: { kind: 'error' | 'info' | 'ok'; children: React.ReactNode }) {
   const styles = {
-    error: 'border-[#f6cbc8] bg-[#fdf0ef] text-[#c0322b]',
-    info: 'border-[#c5dcfb] bg-[#eaf3ff] text-[#0a4aa6]',
-    ok: 'border-[#b4e5cd] bg-[#e9f8f1] text-[#0c7a4d]',
+    error: 'border-[#f6cbc8] dark:border-red-900 bg-[#fdf0ef] dark:bg-red-950 text-[#c0322b] dark:text-red-400',
+    info: 'border-[#c5dcfb] dark:border-blue-900 bg-[#eaf3ff] dark:bg-blue-950 text-[#0a4aa6] dark:text-blue-300',
+    ok: 'border-[#b4e5cd] dark:border-emerald-900 bg-[#e9f8f1] dark:bg-emerald-950 text-[#0c7a4d] dark:text-emerald-400',
   }[kind];
   return <div role="alert" aria-live="polite" className={`rounded-[10px] border px-3.5 py-[11px] text-[13px] leading-relaxed ${styles}`}>{children}</div>;
 }
@@ -82,11 +82,11 @@ export function AuthField({ label, error, valid, id, ...rest }: React.InputHTMLA
     <label htmlFor={inputId} className="block text-[15px] font-semibold text-ink">{label}</label>
     <div className="relative">
       <input id={inputId} aria-invalid={!!error} aria-describedby={error ? `${inputId}-err` : undefined}
-        className="w-full border-0 border-b-2 border-[#9bd3f2] bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] hover:border-[#6fbfe8] focus:border-[#0b52c4] focus:outline-none"
+        className="w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
         {...rest} />
-      {valid && <svg className="absolute bottom-[11px] right-[2px] h-4 w-4 fill-none stroke-[#0b52c4] stroke-[2.6] transition-opacity" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      {valid && <svg className="absolute bottom-[11px] right-[2px] h-4 w-4 fill-none stroke-[#0b52c4] dark:stroke-[#8ab4f8] stroke-[2.6] transition-opacity" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" /></svg>}
     </div>
-    {error && <p id={`${inputId}-err`} role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b]">{error}</p>}
+    {error && <p id={`${inputId}-err`} role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b] dark:text-red-400">{error}</p>}
   </div>;
 }
 
@@ -109,10 +109,10 @@ export function AuthPasswordField({ label, error, id, showStrength, ...rest }: R
     <label htmlFor={id} className="block text-[15px] font-semibold text-ink">{label}</label>
     <div className="relative">
       <input id={id} type={show ? 'text' : 'password'} aria-invalid={!!error}
-        className="w-full border-0 border-b-2 border-[#9bd3f2] bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] hover:border-[#6fbfe8] focus:border-[#0b52c4] focus:outline-none"
+        className="w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
         {...rest} />
       <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}
-        className="absolute bottom-1 right-0 h-7 rounded px-1 text-[12.5px] font-bold text-[#0b52c4] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4]">{show ? 'Hide' : 'Show'}</button>
+        className="absolute bottom-1 right-0 h-7 rounded px-1 text-[12.5px] font-bold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">{show ? 'Hide' : 'Show'}</button>
     </div>
     {showStrength && value ? (
       <div>
@@ -122,16 +122,16 @@ export function AuthPasswordField({ label, error, id, showStrength, ...rest }: R
         <p className="mt-1 min-h-[15px] text-xs text-muted">{['', 'Weak', 'Fair', 'Good', 'Strong'][s]}</p>
       </div>
     ) : null}
-    {error && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b]">{error}</p>}
+    {error && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b] dark:text-red-400">{error}</p>}
   </div>;
 }
 
 // ---- Pill buttons ----
 export function AuthPill({ variant = 'main', loading, disabled, children, className = '', ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'main' | 'alt'; loading?: boolean }) {
-  const base = 'inline-flex h-[42px] min-w-[132px] items-center justify-center gap-2 rounded-[30px] px-[26px] text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] focus-visible:ring-offset-2 disabled:cursor-not-allowed';
+  const base = 'inline-flex h-[42px] min-w-[132px] items-center justify-center gap-2 rounded-[30px] px-[26px] text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8] focus-visible:ring-offset-2 disabled:cursor-not-allowed';
   const styles = variant === 'main'
     ? 'border-0 bg-[linear-gradient(180deg,#2d8cff,#0b52c4)] text-white shadow-[0_8px_18px_rgba(11,82,196,.32)] hover:brightness-110 disabled:opacity-70'
-    : 'border-2 border-[#c9cfda] bg-white text-[#7b8496] hover:border-[#0b52c4] hover:text-[#0b52c4]';
+    : 'border-2 border-[#c9cfda] dark:border-slate-600 bg-white dark:bg-slate-800 text-[#7b8496] dark:text-slate-400 hover:border-[#0b52c4] dark:hover:border-[#8ab4f8] hover:text-[#0b52c4] dark:hover:text-[#8ab4f8]';
   return <button type="button" className={`${base} ${styles} ${className}`} disabled={disabled || loading} {...rest}>
     {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-[2.5px] border-white/40 border-t-white" aria-hidden />}
     {children}

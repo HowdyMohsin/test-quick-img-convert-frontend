@@ -1,16 +1,23 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  // Media-based dark mode: `dark:` variants follow the OS / browser
+  // prefers-color-scheme setting automatically (light + dark, auto).
+  // No JS, no toggle, no flash — the media query applies on first paint.
+  darkMode: 'media',
   content: ['./app/**/*.{js,ts,jsx,tsx}', './components/**/*.{js,ts,jsx,tsx}', './lib/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
-        primary: '#4F46E5',
-        primaryDark: '#4338CA',
-        ink: '#0F172A',
-        muted: '#64748B',
-        surface: '#FFFFFF',
-        soft: '#F1F5F9',
-        line: '#E2E8F0',
+        // Surface tokens are CSS variables (see app/globals.css): the same
+        // class (text-ink, bg-surface, bg-soft, border-line, ...) renders
+        // light in a light system and dark in a dark system.
+        primary: 'rgb(var(--color-primary) / <alpha-value>)',
+        primaryDark: 'rgb(var(--color-primary-dark) / <alpha-value>)',
+        ink: 'rgb(var(--color-ink) / <alpha-value>)',
+        muted: 'rgb(var(--color-muted) / <alpha-value>)',
+        surface: 'rgb(var(--color-surface) / <alpha-value>)',
+        soft: 'rgb(var(--color-soft) / <alpha-value>)',
+        line: 'rgb(var(--color-line) / <alpha-value>)',
         success: '#16A34A',
         warn: '#D97706',
         danger: '#DC2626',

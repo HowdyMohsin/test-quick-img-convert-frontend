@@ -256,7 +256,7 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(Array.from(e.dataTransfer.files || [])); }}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed px-4 py-16 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:py-20 ${dragOver ? 'border-primary bg-indigo-50' : 'border-line bg-soft/40 hover:border-primary/50'}`}>
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed px-4 py-16 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:py-20 ${dragOver ? 'border-primary bg-indigo-50 dark:bg-indigo-950' : 'border-line bg-soft/40 hover:border-primary/50'}`}>
           <Upload className="h-7 w-7 text-muted" aria-hidden />
           <p className="text-sm font-bold text-ink">{catFilter === 'All' ? 'Drop files here to detect their format' : `Drop ${catFilter} files here to detect their format`}</p>
           <p className="text-xs text-muted">You can drop several files at once — or <span className="font-semibold text-primary underline">browse your files</span></p>
@@ -273,9 +273,9 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
                   <p className="text-xs text-muted">{formatBytes(f.size)}{f.detected ? <> · <span className="rounded bg-soft px-1.5 py-0.5 font-semibold">{f.detected.toUpperCase()}</span></> : ''}{f.status === 'uploading' ? ' · Uploading…' : ''}</p>
                   {f.status === 'error' && <p className="mt-0.5 text-xs text-danger">{f.error}</p>}
                 </div>
-                {f.status === 'ready' && <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-success">Ready</span>}
+                {f.status === 'ready' && <span className="shrink-0 rounded-full bg-green-50 dark:bg-green-950 px-2 py-0.5 text-xs font-semibold text-success">Ready</span>}
                 <button onClick={() => openStagedPreview(f)} aria-label={`Preview ${f.name}`} title="Preview" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Eye className="h-4 w-4" /></button>
-                <button onClick={() => removeStaged(f.id)} aria-label={`Remove ${f.name}`} title="Remove" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-red-100 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Trash2 className="h-4 w-4" /></button>
+                <button onClick={() => removeStaged(f.id)} aria-label={`Remove ${f.name}`} title="Remove" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-red-100 dark:hover:bg-red-900 hover:text-red-600 dark:hover:text-red-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>

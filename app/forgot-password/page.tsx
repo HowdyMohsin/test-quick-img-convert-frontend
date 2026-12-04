@@ -85,7 +85,7 @@ export default function ForgotPasswordPage() {
 
   return <AuthLayout>
     {step === 'email' && <>
-      <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] hover:underline">← Back to sign in</Link>
+      <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">← Back to sign in</Link>
       <AuthTitle>Forgot your password?</AuthTitle>
       <AuthSub>Enter the e-mail you signed up with.</AuthSub>
       <form onSubmit={(e) => { e.preventDefault(); void sendCode(); }} className="mt-6 grid gap-[18px]" noValidate>
@@ -99,7 +99,7 @@ export default function ForgotPasswordPage() {
       </form>
     </>}
     {step === 'otp' && <>
-      <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] hover:underline">← Back to sign in</Link>
+      <Link href="/login" className="mb-[18px] inline-block text-[13.5px] font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">← Back to sign in</Link>
       <AuthTitle>Enter your reset code</AuthTitle>
       <AuthSub>We sent {codeLength === 8 || codeLength === 11 ? 'an' : 'a'} {codeLength}-digit code to <strong className="text-ink">{email.trim()}</strong>. Enter it below to continue.</AuthSub>
       <form onSubmit={verifyCode} className="mt-6 grid gap-[18px]" noValidate>
@@ -112,7 +112,7 @@ export default function ForgotPasswordPage() {
         </div>
       </form>
       <div className="mt-5 flex items-center justify-between gap-3 text-[13px]">
-        <button type="button" onClick={() => { setStep('email'); setError(''); setInfo(''); }} className="font-semibold text-[#0b52c4] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4]">Use a different e-mail</button>
+        <button type="button" onClick={() => { setStep('email'); setError(''); setInfo(''); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use a different e-mail</button>
         <button type="button" disabled={loading} onClick={async () => {
           setLoading(true); setError(''); setInfo('');
           try {
@@ -121,7 +121,7 @@ export default function ForgotPasswordPage() {
             setCode(''); setInfo(res?.message || 'A new code was sent to your email.');
           } catch (err: any) { setError(err?.message || 'We could not create a new code. Please try again.'); }
           finally { setLoading(false); }
-        }} className="font-semibold text-[#0b52c4] hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4]">Send a new code</button>
+        }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Send a new code</button>
       </div>
     </>}
     {step === 'new' && <>

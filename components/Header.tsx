@@ -172,7 +172,7 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
                           session (/v1/me user.plan) — never hard-coded,
                           so it shows whichever plan the user has,
                           including an admin-created plan they bought. */}
-                      <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-primary">{(user.plan || 'free').split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</span>
+                      <span className="shrink-0 rounded-full bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-[11px] font-bold text-primary">{(user.plan || 'free').split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</span>
                     </p>
                     <p className="truncate text-xs text-muted">{user.email}</p>
                   </div>
@@ -213,7 +213,7 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
       ) : (
         <ul className="space-y-3">
           {notifications.map((n: any, i: number) => (
-            <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50/50'}`}>
+            <li key={n.id || i} className={`rounded-card border p-3 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
               <p className="font-semibold text-ink">{n.title}</p>
               {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
               {n.href && <Link href={n.href} className="mt-1 inline-block font-semibold text-primary" onClick={() => setBellOpen(false)}>View</Link>}

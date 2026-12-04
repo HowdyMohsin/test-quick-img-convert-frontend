@@ -280,7 +280,7 @@ function LoginInner() {
     <AuthSub>{tab === 'register' ? 'Free forever — 25 conversions a day.' : `Sign in to ${brand.name}.`}</AuthSub>
     {googleEnabled && <>
       <div className="mt-6"><AuthPill variant="alt" className="w-full" onClick={googleSignIn}>Continue with Google</AuthPill></div>
-      <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-[#e2e8f0]" />or<span className="h-px flex-1 bg-[#e2e8f0]" /></div>
+      <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" />or<span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" /></div>
     </>}
     <form onSubmit={submit} className="mt-6 grid gap-[18px]" noValidate>
       {errors.form && <AuthMsg kind="error">{errors.form}</AuthMsg>}
@@ -298,16 +298,16 @@ function LoginInner() {
         <div>
           <label className="flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
             <input type="checkbox" checked={terms} onChange={(e) => { setTerms(e.target.checked); clearError('terms'); }} className="mt-px h-4 w-4 shrink-0 accent-[#0b52c4]" />
-            <span>By signing up, I agree with the <Link href="/terms" className="font-semibold text-[#0b52c4] hover:underline">Terms &amp; Conditions</Link> and <Link href="/privacy-policy" className="font-semibold text-[#0b52c4] hover:underline">Privacy Policy</Link>.</span>
+            <span>By signing up, I agree with the <Link href="/terms" className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">Terms &amp; Conditions</Link> and <Link href="/privacy-policy" className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">Privacy Policy</Link>.</span>
           </label>
-          {errors.terms && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b]">{errors.terms}</p>}
+          {errors.terms && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b] dark:text-red-400">{errors.terms}</p>}
         </div>
       )}
       {tab === 'register' && <Captcha onToken={setCaptchaToken} resetKey={captchaResetKey} />}
       {tab === 'signin' && (
         <div className="flex items-center justify-between gap-3 text-[13px]">
           <label className="flex cursor-pointer items-center gap-2 text-muted"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 accent-[#0b52c4]" /> Keep me signed in</label>
-          <Link href="/forgot-password" className="font-semibold text-[#0b52c4] hover:underline">Forgot password?</Link>
+          <Link href="/forgot-password" className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">Forgot password?</Link>
         </div>
       )}
       <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
