@@ -2,13 +2,11 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { apiFetch, fetchMe, toCodeLength } from '@/lib/api';
+import { apiFetch, fetchMe, toCodeLength, withRequestTimeout, TIMEOUT_MESSAGE } from '@/lib/api';
 import { brand } from '@/lib/brand';
 import { Toast } from '@/components/ui';
 import { Captcha } from '@/components/Captcha';
 import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthField, AuthPasswordField, AuthPill } from '@/components/AuthDesign';
-
-const LOGIN_TIMEOUT_MS = 90_000;
 
 function LoginInner() {
   const params = useSearchParams();
@@ -25,6 +23,10 @@ function LoginInner() {
   const [remember, setRemember] = useState(false);
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The backend's `hint` for the current form error (e.g. the 409
+  // "Sign in instead, or reset your password.") — shown as a small
+  // muted line under the main error, only when present.
+  const [formHint, setFormHint] = useState('');
   const [loading, setLoading] = useState(false);
   const [otpContext, setOtpContext] = useState<'register' | 'login' | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -35,14 +37,16 @@ function LoginInner() {
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [otpCode, setOtpCode] = useState('');
   const [otpError, setOtpError] = useState('');
+  // Same as formHint, for the OTP screen's error.
+  const [otpHint, setOtpHint] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
-  // The verification code's length comes from the backend (admin
-  // setting — 6, 8 or more); 6 is the default until a response says
-  // otherwise.
+  // The verification code's length is FIXED (verify 6, reset 8) and
+  // comes from the backend's `code_length`; 6 is the default until a
+  // response says otherwise.
   const [otpLength, setOtpLength] = useState(6);
 
-  useEffect(() => { setTab(mode); setErrors({}); }, [mode]);
+  useEffect(() => { setTab(mode); setErrors({}); setFormHint(''); }, [mode]);
   useEffect(() => {
     fetchMe().then((m) => { if (m?.user) router.replace('/account'); });
     fetch('/api/v1/site', { credentials: 'include' })
@@ -71,6 +75,7 @@ function LoginInner() {
   const switchTab = (v: string) => {
     setTab(v);
     setErrors({});
+    setFormHint('');
   };
 
   // Validate one field only. Blur validates just the field that was left —
@@ -115,14 +120,17 @@ function LoginInner() {
     ev.preventDefault();
     if (!validate()) return;
     setLoading(true);
+    setFormHint('');
     try {
       if (tab === 'register') {
         // Captcha: verify the token server-side first. If the verify
         // endpoint is not deployed yet (or the network fails), test mode
-        // allows registration through and only logs a warning.
+        // allows registration through and only logs a warning. The
+        // verify call is timed out like the register call below, so a
+        // hung backend cannot spin forever here either.
         if (captchaToken) {
           try {
-            const res = await apiFetch<{ ok?: boolean }>('/v1/captcha/verify', { method: 'POST', body: { token: captchaToken } });
+            const res = await withRequestTimeout(apiFetch<{ ok?: boolean }>('/v1/captcha/verify', { method: 'POST', body: { token: captchaToken } }));
             if (res && res.ok === false) {
               setCaptchaResetKey((k) => k + 1);
               setErrors({ form: 'Captcha verification failed. Please tick the checkbox again.' });
@@ -132,12 +140,13 @@ function LoginInner() {
             console.warn('[captcha] verify endpoint unavailable, continuing in test mode:', err);
           }
         }
-        const res = await apiFetch<{ require_email_verification?: boolean; code_length?: number }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } });
+        const res = await withRequestTimeout(apiFetch<{ require_email_verification?: boolean; code_length?: number }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } }));
         // Email verification is ON (user order 2026-12-04): a fresh
         // code is emailed at registration (its length comes from the
         // backend) and the account stays unverified until it is
-        // entered — show the OTP screen. A session already exists, so
-        // the user can still go to their account from there.
+        // entered — show the OTP screen. The OTP entry screen has no
+        // "Go to my account" button; the "Email verified" success
+        // screen keeps it.
         if (res?.require_email_verification === false) {
           router.push('/account');
           router.refresh();
@@ -150,11 +159,7 @@ function LoginInner() {
         // The free backend sleeps when idle and can take up to a minute to
         // wake up — surface a proper error if it still has not answered
         // after 90 seconds.
-        const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('LOGIN_TIMEOUT')), LOGIN_TIMEOUT_MS));
-        await Promise.race([
-          apiFetch('/v1/auth/login', { method: 'POST', body: { email: email.trim(), password, remember_me: remember } }),
-          timeout,
-        ]);
+        await withRequestTimeout(apiFetch('/v1/auth/login', { method: 'POST', body: { email: email.trim(), password, remember_me: remember } }));
         router.push(safeNext);
         router.refresh();
       }
@@ -166,24 +171,24 @@ function LoginInner() {
       if (tab === 'signin' && e?.code === 'email_not_verified') {
         setOtpCode('');
         setOtpError('');
+        setOtpHint('');
         setOtpLength(toCodeLength(e?.code_length, 6));
         setOtpContext('login');
         setResendCooldown(60);
         return;
       }
-      if (e?.message === 'LOGIN_TIMEOUT') {
-        setErrors({ form: 'The server is taking too long to respond — it may be waking up from sleep. Please try again.' });
+      if (e?.message === 'REQUEST_TIMEOUT') {
+        setErrors({ form: TIMEOUT_MESSAGE });
       } else {
         setErrors({ form: e?.message || 'Something went wrong. Please try again.' });
+        // The backend's hint (e.g. the 409 "Sign in instead, or reset
+        // your password.") rides along with the error — show it under
+        // the message instead of dropping it.
+        if (typeof e?.hint === 'string' && e.hint) setFormHint(e.hint);
       }
     } finally {
       setLoading(false);
     }
-  };
-
-  const resend = async () => {
-    try { await apiFetch('/v1/auth/resend-verification', { method: 'POST', body: {} }); setResendCooldown(60); setToast('Verification email sent.'); }
-    catch (e: any) { setToast(e?.message || 'Could not resend the email.'); }
   };
 
   const verifyOtp = async (e: React.FormEvent) => {
@@ -191,13 +196,14 @@ function LoginInner() {
     if (!new RegExp(`^\\d{${otpLength}}$`).test(otpCode.trim())) { setOtpError(`Enter the ${otpLength}-digit code.`); return; }
     setOtpLoading(true);
     setOtpError('');
+    setOtpHint('');
     try {
       // The login form's "Keep me signed in" choice goes through, so a
       // user verifying from the login gate keeps the session length they
       // asked for. On success the session cookie is set and the user is
       // signed in (login gate) or the account is verified (registration
       // — a session already existed there).
-      await apiFetch('/v1/auth/verify-otp', { method: 'POST', body: { email: email.trim(), code: otpCode.trim(), remember_me: remember } });
+      await withRequestTimeout(apiFetch('/v1/auth/verify-otp', { method: 'POST', body: { email: email.trim(), code: otpCode.trim(), remember_me: remember } }));
       if (otpContext === 'login') {
         router.push(safeNext);
         router.refresh();
@@ -205,7 +211,12 @@ function LoginInner() {
       }
       setOtpVerified(true);
     } catch (err: any) {
-      setOtpError(err?.message || 'That code did not work. Check it and try again.');
+      if (err?.message === 'REQUEST_TIMEOUT') {
+        setOtpError(TIMEOUT_MESSAGE);
+      } else {
+        setOtpError(err?.message || 'That code did not work. Check it and try again.');
+        if (typeof err?.hint === 'string' && err.hint) setOtpHint(err.hint);
+      }
     } finally {
       setOtpLoading(false);
     }
@@ -213,7 +224,7 @@ function LoginInner() {
 
   const resendOtp = async () => {
     try {
-      const res = await apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } });
+      const res = await withRequestTimeout(apiFetch<{ ok?: boolean; message?: string; code_length?: number }>('/v1/auth/resend-otp', { method: 'POST', body: { email: email.trim() } }));
       setOtpLength(toCodeLength(res?.code_length, otpLength));
       setResendCooldown(60);
       setToast('A new code was sent.');
@@ -224,6 +235,8 @@ function LoginInner() {
       if (err?.code === 'resend_cooldown' && typeof err?.retry_after === 'number') {
         setResendCooldown(err.retry_after);
         setToast(`Please wait ${err.retry_after} seconds before requesting another code.`);
+      } else if (err?.message === 'REQUEST_TIMEOUT') {
+        setToast(TIMEOUT_MESSAGE);
       } else {
         setToast(err?.message || 'Could not resend the code.');
       }
@@ -238,7 +251,7 @@ function LoginInner() {
 
   if (otpContext) {
     // "a 6-digit" but "an 8-digit" — only 8 and 11 take "an" for the
-    // lengths the admin can set.
+    // fixed code lengths.
     const codeArticle = otpLength === 8 || otpLength === 11 ? 'an' : 'a';
     if (otpVerified) {
       return <AuthLayout>
@@ -259,14 +272,18 @@ function LoginInner() {
           : <>We sent {codeArticle} {otpLength}-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</>}</AuthSub>
         <form onSubmit={verifyOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
           <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder={'123456789012'.slice(0, otpLength)} maxLength={otpLength}
-            value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, otpLength)); setOtpError(''); }} error={otpError} />
+            value={otpCode} onChange={(e) => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, otpLength)); setOtpError(''); setOtpHint(''); }} error={otpError} />
+          {otpHint && <p className="text-[12.5px] text-muted">{otpHint}</p>}
           <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
             <AuthPill type="submit" loading={otpLoading}>Verify email</AuthPill>
             <AuthPill variant="alt" disabled={resendCooldown > 0} onClick={resendOtp}>{resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}</AuthPill>
           </div>
         </form>
-        {otpContext === 'login' && <div className="mt-6 flex flex-col items-center gap-3">
-          <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); }}>Back to sign in</AuthPill>
+        <div className="mt-6 flex flex-col items-center gap-3">
+          <AuthPill variant="alt" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); setOtpHint(''); setTab('signin'); }}>Back to sign in</AuthPill>
+        </div>
+        {otpContext === 'register' && <div className="mt-5 flex justify-center text-[13px]">
+          <button type="button" onClick={() => { setOtpContext(null); setOtpCode(''); setOtpError(''); setOtpHint(''); setTab('register'); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use a different e-mail</button>
         </div>}
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
@@ -281,7 +298,7 @@ function LoginInner() {
       <div className="my-5 flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" />or<span className="h-px flex-1 bg-[#e2e8f0] dark:bg-slate-700" /></div>
     </>}
     <form onSubmit={submit} className="mt-6 grid gap-[18px]" noValidate>
-      {errors.form && <AuthMsg kind="error">{errors.form}</AuthMsg>}
+      {errors.form && <AuthMsg kind="error">{errors.form}{formHint && <span className="mt-1 block text-[12.5px] opacity-80">{formHint}</span>}</AuthMsg>}
       {resetDone && tab === 'signin' && <AuthMsg kind="ok">Your password has been reset. Please sign in.</AuthMsg>}
       {tab === 'register' && <AuthField label="Name" name="name" autoFocus autoComplete="name" placeholder="Enter your name"
         value={name} onChange={(e) => { setName(e.target.value); clearError('name'); }} error={errors.name} valid={name.trim().length >= 2} onBlur={() => validateField('name')} />}
@@ -295,7 +312,7 @@ function LoginInner() {
       {tab === 'register' && (
         <div>
           <label className="flex cursor-pointer items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
-            <input type="checkbox" checked={terms} onChange={(e) => { setTerms(e.target.checked); clearError('terms'); }} className="mt-px h-4 w-4 shrink-0 accent-[#0b52c4]" />
+            <input type="checkbox" checked={terms} onChange={(e) => { setTerms(e.target.checked); clearError('terms'); }} onBlur={() => validateField('terms')} className="mt-px h-4 w-4 shrink-0 accent-[#0b52c4]" />
             <span>By signing up, I agree with the <Link href="/terms" className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">Terms &amp; Conditions</Link> and <Link href="/privacy-policy" className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline">Privacy Policy</Link>.</span>
           </label>
           {errors.terms && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b] dark:text-red-400">{errors.terms}</p>}

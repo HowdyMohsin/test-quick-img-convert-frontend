@@ -9,10 +9,10 @@ function VerifyInner() {
   const params = useSearchParams();
   const router = useRouter();
   const token = params.get('token') || '';
-  // Email verification is OFF in the code (user order 2026-11-26):
-  // this page never verifies and never errors — it just points back
-  // to the account. The verification flow comes back when the flag is
-  // turned back on.
+  // Email verification is ON (user order 2026-12-04): this page is the
+  // landing page for the email-change verification link, which still
+  // exists. Register/login use the OTP flow instead — no link is sent
+  // on register.
   const [state, setState] = useState<'loading' | 'off' | 'ok' | 'expired' | 'error'>('loading');
   useEffect(() => {
     apiFetch('/v1/site').then((d: any) => {

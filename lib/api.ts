@@ -2,11 +2,11 @@
 // (rewritten to the backend); auth cookies are HttpOnly and never read in JS.
 export interface ApiError { code: string; message: string; hint?: string }
 
-// The code length the backend was configured with (admin setting) for
-// an email OTP: the backend sends `code_length` with the responses
-// that issue a code (register, login 403 email_not_verified, forgot,
-// resends). Anything absent or out of range falls back to the
-// caller's default (6 for verification, 8 for reset).
+// The code length is FIXED (verify 6, reset 8) and comes from the
+// backend's `code_length` field on the responses that issue a code
+// (register, login 403 email_not_verified, forgot, resends). Anything
+// absent or out of range falls back to the caller's default (6 for
+// verification, 8 for reset).
 export function toCodeLength(v: unknown, fallback: number): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 4 && v <= 12 ? v : fallback;
 }
@@ -24,7 +24,11 @@ export function toArray<T>(v: unknown): T[] {
 // comes through friendlyErrorMessage: the backend's friendly message when it
 // has one, a mapped line for known error codes, and a generic line
 // otherwise. "Request failed (403)" and friends can never leak through.
-const GENERIC_MESSAGE = 'Upload failed — please try again.';
+// The fallback must stay neutral: this helper backs EVERY apiFetch
+// call, including auth, so a converter-flavoured line ("Upload
+// failed…") must never appear on a login/register/forgot screen when
+// the backend gave no message of its own.
+const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 const RAW_ERROR_PATTERN = /request failed\s*\(\s*\d{3}\s*\)/i;
 
 function isRawTechnicalMessage(msg: string): boolean {
@@ -96,6 +100,21 @@ export async function getCsrf(): Promise<string> {
     void p.finally(() => { if (csrfPromise === p) csrfPromise = null; });
   }
   return csrfPromise;
+}
+
+// The free backend sleeps when idle and can take up to a minute to wake
+// up — a call with no timeout spins forever. Auth calls race against
+// this so the user gets a plain error instead of an endless spinner.
+// The rejection is a plain Error('REQUEST_TIMEOUT') so callers can tell
+// a timeout apart from a backend error.
+export const REQUEST_TIMEOUT_MS = 90_000;
+export const TIMEOUT_MESSAGE = 'The server is taking too long to respond — it may be waking up from sleep. Please try again.';
+export function withRequestTimeout<T>(promise: Promise<T>, ms = REQUEST_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('REQUEST_TIMEOUT')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 export async function apiFetch<T>(path: string, init: Omit<RequestInit, 'body'> & { body?: any } = {}): Promise<T> {

@@ -1,8 +1,7 @@
 'use client';
 import React, { Suspense, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, withRequestTimeout, TIMEOUT_MESSAGE } from '@/lib/api';
 import { AuthLayout, AuthTitle, AuthSub, AuthMsg, AuthPasswordField, AuthPill } from '@/components/AuthDesign';
 
 function ResetInner() {
@@ -12,6 +11,9 @@ function ResetInner() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  // The backend's `hint` for the current error — shown as a small muted
+  // line under the main error, only when present.
+  const [hint, setHint] = useState('');
   const [done, setDone] = useState(false);
   const [expired, setExpired] = useState(!token);
   const [loading, setLoading] = useState(false);
@@ -21,13 +23,19 @@ function ResetInner() {
     if (password.length > 128) { setError('Password must be at most 128 characters.'); return; }
     if (password !== confirmPassword) { setError('Passwords do not match.'); return; }
     setLoading(true);
+    setError('');
+    setHint('');
     try {
-      await apiFetch('/v1/auth/reset-password', { method: 'POST', body: { token, password } });
+      await withRequestTimeout(apiFetch('/v1/auth/reset-password', { method: 'POST', body: { token, password } }));
       setDone(true);
     } catch (err: any) {
       // Backend raises code "invalid_token" for a missing, used, or expired link.
       if (err?.code === 'invalid_token') setExpired(true);
-      else setError(err?.message || 'Something went wrong.');
+      else if (err?.message === 'REQUEST_TIMEOUT') setError(TIMEOUT_MESSAGE);
+      else {
+        setError(err?.message || 'Something went wrong.');
+        if (typeof err?.hint === 'string' && err.hint) setHint(err.hint);
+      }
     } finally { setLoading(false); }
   };
   return <AuthLayout>
@@ -40,11 +48,11 @@ function ResetInner() {
     ) : expired ? (
       <div className="mt-4 text-center">
         <AuthSub>This reset link has expired or was already used. Reset links are valid for 60 minutes and work once.</AuthSub>
-        <div className="mt-6 flex justify-center"><Link href="/forgot-password" className="inline-flex h-[42px] min-h-[42px] items-center justify-center rounded-[30px] bg-[linear-gradient(180deg,#2d8cff,#0b52c4)] px-[26px] text-sm font-bold text-white shadow-[0_8px_18px_rgba(11,82,196,.32)] hover:brightness-110">Request a new code</Link></div>
+        <div className="mt-6 flex justify-center"><AuthPill onClick={() => router.push('/forgot-password')}>Request a new code</AuthPill></div>
       </div>
     ) : (
       <form onSubmit={submit} className="mt-6 grid gap-[18px]" noValidate>
-        {error && <AuthMsg kind="error">{error}</AuthMsg>}
+        {error && <AuthMsg kind="error">{error}{hint && <span className="mt-1 block text-[12.5px] opacity-80">{hint}</span>}</AuthMsg>}
         <AuthPasswordField label="New password" id="new-password" name="new-password" autoComplete="new-password" placeholder="At least 8 characters"
           value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} showStrength />
         <AuthPasswordField label="Confirm password" id="confirm-password" name="confirm-password" autoComplete="new-password" placeholder="Re-enter your password"
