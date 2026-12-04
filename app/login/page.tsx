@@ -143,7 +143,7 @@ function LoginInner() {
         const res = await withRequestTimeout(apiFetch<{ require_email_verification?: boolean; code_length?: number }>('/v1/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password, terms_accepted: terms, remember_me: remember } }));
         // Email verification is ON (user order 2026-12-04): a fresh
         // code is emailed at registration (its length comes from the
-        // backend) and the account stays unverified until it is
+        // backend) and the account is only usable once the code is
         // entered — show the OTP screen. The OTP entry screen has no
         // "Go to my account" button; the "Email verified" success
         // screen keeps it.
@@ -164,10 +164,10 @@ function LoginInner() {
         router.refresh();
       }
     } catch (e: any) {
-      // Unverified account: the password was right, but the email is
-      // not verified — no session was created. Show the OTP screen for
-      // the email just typed (a fresh code was emailed, its length in
-      // the 403 body); never a generic error here.
+      // Login gate: the password was right, but the email still
+      // needs its code — no session was created. Show the OTP screen
+      // for the email just typed (a fresh code was emailed, its length
+      // in the 403 body); never a generic error here.
       if (tab === 'signin' && e?.code === 'email_not_verified') {
         setOtpCode('');
         setOtpError('');
@@ -268,7 +268,7 @@ function LoginInner() {
       <div className="text-center">
         <AuthTitle>{otpContext === 'login' ? 'Verify your email to sign in' : `Enter the ${otpLength}-digit code`}</AuthTitle>
         <AuthSub>{otpContext === 'login'
-          ? <>Your email is not verified yet. We sent {codeArticle} {otpLength}-digit code to <strong className="text-ink">{email}</strong> — enter it below to sign in.</>
+          ? <>We sent {codeArticle} {otpLength}-digit code to <strong className="text-ink">{email}</strong> — enter it below to sign in.</>
           : <>We sent {codeArticle} {otpLength}-digit verification code to <strong className="text-ink">{email}</strong>. Enter it below to verify your email.</>}</AuthSub>
         <form onSubmit={verifyOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
           <AuthField label="Verification code" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder={'123456789012'.slice(0, otpLength)} maxLength={otpLength}

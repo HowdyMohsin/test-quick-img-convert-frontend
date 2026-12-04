@@ -42,11 +42,12 @@ function AccountInner() {
   const [newPw, setNewPw] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [emailPw, setEmailPw] = useState('');
-  const [resendCooldown, setResendCooldown] = useState(0);
-  // Email verification is OFF in the code (user order 2026-11-26):
-  // every verification surface on this page is hidden — badge, resend
-  // button, and the verification step of changing email. Defaults
-  // false, so no badge can flash before /v1/site answers.
+  // No "unverified" user state (user order 2026-12-05): no session
+  // exists until the email is verified, so this page only ever shows
+  // a verified user — there is no "Not verified" badge and no resend
+  // button. The Verified badge below shows when the backend requires
+  // verification. Defaults false, so no badge can flash before
+  // /v1/site answers.
   const [requireVerification, setRequireVerification] = useState(false);
 
   const load = async () => {
@@ -58,11 +59,6 @@ function AccountInner() {
     apiFetch('/v1/site').then((d: any) => { if (typeof d?.require_email_verification === 'boolean') setRequireVerification(d.require_email_verification); }).catch(() => {});
   };
   useEffect(() => { load(); }, []);
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendCooldown]);
   useEffect(() => {
     if (!me) return;
     // Every list is normalized to a real array first: if the API ever
@@ -110,10 +106,6 @@ function AccountInner() {
   const resetsIn = me?.usage?.resets_at ? Math.max(0, new Date(me.usage.resets_at).getTime() - Date.now()) : null;
   const resetsText = resetsIn == null ? '' : `${Math.floor(resetsIn / 3600000)}h ${Math.floor((resetsIn % 3600000) / 60000)}m`;
 
-  const resendVerification = async () => {
-    try { await apiFetch('/v1/auth/resend-verification', { method: 'POST', body: {} }); setResendCooldown(60); setToast('Verification email sent.'); }
-    catch (e: any) { setToast(e?.message || 'Could not resend the email.'); }
-  };
   const markAllRead = async () => {
     try { await apiFetch('/v1/notifications/read-all', { method: 'POST' }); setNotifications((n) => n.map((x) => ({ ...x, read: true }))); setMe((m) => (m ? { ...m, unread_notifications: 0 } : m)); setToast('All notifications marked as read.'); } catch { setToast('Could not update notifications.'); }
   };
@@ -229,10 +221,9 @@ function AccountInner() {
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary text-2xl font-bold text-white">{(user.display_name || user.email)[0].toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-ink">{user.display_name || 'Account'}</h2>
-                <p className="truncate text-sm text-muted">{user.email} {requireVerification && (user.email_verified_at ? <Badge tone="success">Verified</Badge> : <Badge tone="warn">Not verified</Badge>)}</p>
+                <p className="truncate text-sm text-muted">{user.email} {requireVerification && user.email_verified_at && <Badge tone="success">Verified</Badge>}</p>
                 <p className="text-xs text-muted">Member since {new Date(user.created_at).toLocaleDateString()}</p>
               </div>
-              {requireVerification && !user.email_verified_at && <Button variant="secondary" disabled={resendCooldown > 0} onClick={resendVerification}>{resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend verification'}</Button>}
             </Card>
             <Card className="p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">

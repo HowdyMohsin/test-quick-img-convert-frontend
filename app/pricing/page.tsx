@@ -58,19 +58,12 @@ function PricingInner() {
   const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [verifyPrompt, setVerifyPrompt] = useState(false);
-  // Email verification is OFF in the code (user order 2026-11-26):
-  // the backend always reports require_email_verification=false, so
-  // this gate never shows. Defaults false — a slow or failed /v1/site
-  // fetch can never flash the "Verify your email first" banner. The
-  // gate code stays for a later re-enable.
-  const [requireVerification, setRequireVerification] = useState(false);
 
   useEffect(() => {
     fetchMe().then(setMe);
     fetch('/api/v1/site', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.plans) setPlans(d.plans.filter((p: any) => p.active !== false && p.name.toLowerCase() !== 'anonymous')); if (typeof d?.require_email_verification === 'boolean') setRequireVerification(d.require_email_verification); setLoading(false); })
+      .then((d) => { if (d?.plans) setPlans(d.plans.filter((p: any) => p.active !== false && p.name.toLowerCase() !== 'anonymous')); setLoading(false); })
       .catch(() => setLoading(false));
     fetch('/api/v1/payments/config', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
@@ -102,11 +95,10 @@ function PricingInner() {
 
   const startCheckout = (p: Plan) => {
     if (!me?.user) { router.push(`/login?next=/pricing`); return; }
-    // The "Verify your email first" gate applies only while the
-    // backend requires email verification. Verification is OFF in the
-    // code (user order 2026-11-26), so unverified users check out like
-    // everyone else. The gate stays for a later re-enable.
-    if (requireVerification && me.user.email_verified_at == null) { setVerifyPrompt(true); return; }
+    // No "unverified" user state (user order 2026-12-05): no session
+    // exists until the email is verified, so anyone who reaches
+    // checkout is already verified — there is no verification gate
+    // here.
     setPicker(p);
   };
 
@@ -160,12 +152,6 @@ function PricingInner() {
       </div>
     </div>
 
-    {verifyPrompt && (
-      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-warn/40 bg-amber-50 dark:bg-amber-950 p-4 text-sm">
-        <p className="font-bold text-ink">Verify your email first</p>
-        <p className="mt-1 text-muted">Please verify your email address before starting a checkout. Check your inbox for the verification link, or resend it from your account page.</p>
-      </div>
-    )}
     {pending && (
       <div className="mx-auto mt-6 max-w-3xl rounded-card border border-success/40 bg-green-50 dark:bg-green-950 p-4 text-sm">
         <p className="font-bold text-ink">Payment submitted — pending approval</p>
