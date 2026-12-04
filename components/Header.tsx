@@ -122,14 +122,18 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
           </>
         ) : (
           <>
-            {/* Bell BEFORE the avatar: navigates to the Notifications tab.
-                Interim behaviour (Q3 unanswered) — see the account page. */}
+            {/* Bell BEFORE the avatar: a real button that navigates to the
+                Notifications tab. Confirmed spec (2026-12-05): simple
+                light-purple outline bell, NO number badge — only a small
+                red dot at the top-right while there are unread
+                notifications, and the bell rings (subtle shake) while
+                unread > 0. No drawer, no dropdown. */}
             <button onClick={() => router.push('/account?tab=notifications')}
               aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <Bell className="h-5 w-5" aria-hidden />
+              className="relative flex h-9 w-9 items-center justify-center rounded-full text-indigo-400 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <Bell className={`h-5 w-5${unread > 0 ? ' animate-bell-ring' : ''}`} aria-hidden />
               {unread > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white" aria-hidden>{unread > 99 ? '99+' : unread}</span>
+                <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-danger ring-2 ring-surface" aria-hidden />
               )}
             </button>
             <div className="relative" ref={menuRef}>
