@@ -139,3 +139,20 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
 @media (prefers-reduced-motion: reduce) {
   .animate-bell-ring { animation: none; }
 }
+/* Auth inputs (.auth-fill in components/AuthDesign.tsx) have an explicit
+   gray fill so all four register inputs match. Chrome paints its own
+   autofill background over an input — without this, the autofilled
+   fields (Name / E-mail / Password) look different from Confirm password,
+   which is never autofilled. Force the same gray so all four match. */
+.auth-fill:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #e9edf3 inset;
+  -webkit-text-fill-color: #0f172a;
+  caret-color: #0f172a;
+}
+@media (prefers-color-scheme: dark) {
+  .auth-fill:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px #1e293b inset;
+    -webkit-text-fill-color: #e2e8f0;
+    caret-color: #e2e8f0;
+  }
+}

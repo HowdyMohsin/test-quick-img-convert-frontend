@@ -82,9 +82,9 @@ export function AuthField({ label, error, valid, id, ...rest }: React.InputHTMLA
     <label htmlFor={inputId} className="block text-[15px] font-semibold text-ink">{label}</label>
     <div className="relative">
       <input id={inputId} aria-invalid={!!error} aria-describedby={error ? `${inputId}-err` : undefined}
-        className="w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
+        className="auth-fill w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-[#e9edf3] dark:bg-slate-800 py-2 pl-3 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
         {...rest} />
-      {valid && <svg className="absolute bottom-[11px] right-[2px] h-4 w-4 fill-none stroke-[#0b52c4] dark:stroke-[#8ab4f8] stroke-[2.6] transition-opacity" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+      {valid && <svg className="absolute bottom-[11px] right-3 h-4 w-4 fill-none stroke-[#0b52c4] dark:stroke-[#8ab4f8] stroke-[2.6] transition-opacity" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" /></svg>}
     </div>
     {error && <p id={`${inputId}-err`} role="alert" className="mt-1.5 text-[12.5px] text-[#c0322b] dark:text-red-400">{error}</p>}
   </div>;
@@ -109,10 +109,10 @@ export function AuthPasswordField({ label, error, id, showStrength, ...rest }: R
     <label htmlFor={id} className="block text-[15px] font-semibold text-ink">{label}</label>
     <div className="relative">
       <input id={id} type={show ? 'text' : 'password'} aria-invalid={!!error}
-        className="w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-transparent py-2 pl-0 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
+        className="auth-fill w-full border-0 border-b-2 border-[#9bd3f2] dark:border-slate-600 bg-[#e9edf3] dark:bg-slate-800 py-2 pl-3 pr-12 text-sm text-ink placeholder:text-[#8fb7cf] dark:placeholder:text-slate-500 hover:border-[#6fbfe8] dark:hover:border-slate-500 focus:border-[#0b52c4] dark:focus:border-[#8ab4f8] focus:outline-none"
         {...rest} />
       <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}
-        className="absolute bottom-1 right-0 h-7 rounded px-1 text-[12.5px] font-bold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">{show ? 'Hide' : 'Show'}</button>
+        className="absolute bottom-1 right-3 h-7 rounded px-1 text-[12.5px] font-bold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">{show ? 'Hide' : 'Show'}</button>
     </div>
     {showStrength && value ? (
       <div>
