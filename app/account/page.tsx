@@ -2,6 +2,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { Eye } from 'lucide-react';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, timeAgo, toArray, toCodeLength,
   type AvatarOption, type MeResponse,
@@ -74,6 +75,25 @@ function AvatarImg({ url, name, email, size = 64, className = '' }: { url?: stri
 function FileTile({ pair, from, to }: { pair?: string; from?: string; to?: string }) {
   const ext = (to || pair?.split('-to-')?.[1] || from || '?').toUpperCase().slice(0, 4);
   return <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-soft text-[11px] font-extrabold tracking-wide text-primary">{ext}</span>;
+}
+
+// History row actions (shared by the Overview "Recent Conversions" list
+// and the Conversions tab table, so the expiry rule cannot drift between
+// them — F3). Eye = preview in a modal, never a download. When the
+// download has expired there is no eye and no Download button, only the
+// "Download expired" state — exactly the same in both places.
+function HistoryRowActions({ row, expired, href, onPreview }: { row: HistoryRow; expired: boolean; href: string; onPreview: (row: HistoryRow) => void }) {
+  if (row.status !== 'done' || !row.id) return null;
+  if (expired) return <span className="shrink-0 text-xs text-muted">Download expired</span>;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      <button type="button" onClick={() => onPreview(row)} aria-label={`Preview ${row.fileName}`} title="Preview"
+        className="flex h-7 w-7 items-center justify-center rounded-card bg-soft text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <Eye className="h-4 w-4" aria-hidden />
+      </button>
+      <a href={href} className="rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
+    </span>
+  );
 }
 
 // ---- Small SVG charts (the site uses no chart library; these are pure SVG) ----
@@ -203,6 +223,13 @@ function AccountInner() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [rangeFilter, setRangeFilter] = useState('30');
   const [historyPageLoading, setHistoryPageLoading] = useState(false);
+
+  // Eye preview: which history row is open in the preview modal, and
+  // whether its image failed to load (non-image output — no <img> can
+  // render it, so the modal says so instead of showing a broken image).
+  const [previewRow, setPreviewRow] = useState<HistoryRow | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const openPreview = (row: HistoryRow) => { setPreviewFailed(false); setPreviewRow(row); };
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
@@ -689,10 +716,8 @@ function AccountInner() {
                       <p className="truncate text-sm font-semibold text-ink">{h.fileName}</p>
                       <p className="text-xs text-muted">{h.from ? `${h.from.toUpperCase()} → ${h.to.toUpperCase()}` : h.pair} · {h.created}</p>
                     </div>
-                    {h.status === 'done' && h.id && !downloadExpired(h) ? (
-                      <a href={downloadHref(h)} className="shrink-0 rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
-                    ) : h.status === 'done' ? (
-                      <span className="shrink-0 text-xs text-muted">Expired</span>
+                    {h.status === 'done' && h.id ? (
+                      <HistoryRowActions row={h} expired={downloadExpired(h)} href={downloadHref(h)} onPreview={openPreview} />
                     ) : (
                       <Badge tone="soft">{h.status || '—'}</Badge>
                     )}
@@ -756,10 +781,8 @@ function AccountInner() {
                       <td className="text-muted">{r.created}</td>
                       <td><Badge tone={r.status === 'done' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'cancelled' ? 'warn' : 'soft'}>{r.status === 'done' ? 'Completed' : r.status || '—'}</Badge></td>
                       <td>
-                        {r.status === 'done' && r.id && !downloadExpired(r) ? (
-                          <a href={downloadHref(r)} className="rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
-                        ) : r.status === 'done' ? (
-                          <span className="text-xs text-muted">Download expired</span>
+                        {r.status === 'done' && r.id ? (
+                          <HistoryRowActions row={r} expired={downloadExpired(r)} href={downloadHref(r)} onPreview={openPreview} />
                         ) : r.status === 'failed' ? (
                           <span className="text-xs text-muted">Failed</span>
                         ) : r.status === 'cancelled' ? (
@@ -1276,6 +1299,26 @@ function AccountInner() {
         <Input label="Type DELETE to confirm" value={deleteTyped} onChange={(e) => setDeleteTyped(e.target.value)} />
       </div>
       <div className="mt-5 flex gap-2"><Button variant="danger" onClick={deleteAccount} disabled={deleteTyped !== 'DELETE' || !deletePw}>Delete my account</Button><Button variant="secondary" onClick={() => setDeleteConfirm(false)}>Cancel</Button></div>
+    </Modal>
+    {/* Eye preview: shows the converted file in a modal — no download is
+        triggered. Only reachable for unexpired rows (the eye is not
+        rendered once expired). Non-image output cannot render in an
+        <img>, so the modal says so instead of a broken image. */}
+    <Modal open={previewRow !== null} onClose={() => setPreviewRow(null)} title={previewRow ? `Preview — ${previewRow.fileName}` : 'Preview'}>
+      {previewRow && (
+        <div>
+          {previewFailed ? (
+            <p className="text-sm text-muted">Preview is not available for this file type. Use Download on the conversion row to open the file instead.</p>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={downloadHref(previewRow)} alt={previewRow.fileName} onError={() => setPreviewFailed(true)}
+              className="max-h-[65vh] w-full rounded-card bg-soft object-contain" />
+          )}
+          <p className="mt-3 truncate text-sm text-muted">
+            {previewRow.fileName} · {previewRow.from && previewRow.to ? `${previewRow.from.toUpperCase()} → ${previewRow.to.toUpperCase()}` : previewRow.pair}
+          </p>
+        </div>
+      )}
     </Modal>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
   </Container>;
