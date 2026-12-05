@@ -922,8 +922,11 @@ function AccountInner() {
               Three separate rows with the design's own column ratios:
               Row 1 — profile card + the 3 stat cards as SEPARATE boxes
               beside it (1.13fr / .87fr), not crammed inside the profile
-              card. */}
-          <div className="grid gap-4 lg:grid-cols-[1.13fr_0.87fr]">
+              card. items-start so the stat cards do NOT stretch when the
+              profile card grows (avatar picker open) — they stay at their
+              own height (owner 2026-12-06: "side waly card stretch na
+              hoo, ye wasy rhy"). */}
+          <div className="grid items-start gap-4 lg:grid-cols-[1.13fr_0.87fr]">
             {/* Overview profile card — same avatar + pencil working as on
                 the Profile tab (owner 2026-12-06: same working on
                 Overview). The pencil opens the avatar picker right here;
