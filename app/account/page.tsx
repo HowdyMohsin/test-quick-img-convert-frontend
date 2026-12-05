@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, BarChart3, Bell, BookOpen, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowRight, BarChart3, Bell, BookOpen, Calendar, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray,
@@ -929,14 +929,15 @@ function AccountInner() {
           <div className="grid items-start gap-4 lg:grid-cols-[1.13fr_0.87fr]">
             {/* Overview profile card — same avatar + pencil working as on
                 the Profile tab (owner 2026-12-06: same working on
-                Overview). The pencil opens the avatar picker right here;
-                "Edit Profile" still goes to the Profile tab for the
-                name/email settings. */}
-            <Card className="acct-hero flex min-h-[145px] flex-col justify-center p-6">
+                Overview). The pencil opens the avatar picker right here.
+                Owner 2026-12-06: no Edit Profile button here, bigger
+                name/email/join lines with icons, bigger avatar, less
+                top/bottom padding. */}
+            <Card className="acct-hero flex min-h-[120px] flex-col justify-center px-6 py-4">
               <div className="flex w-full flex-wrap items-center gap-4">
               <div className="relative shrink-0">
                 <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
-                  size={avatarPickerOpen ? 120 : 72}
+                  size={avatarPickerOpen ? 120 : 84}
                   rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
                   className="avatar-morph" />
                 <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
@@ -947,11 +948,16 @@ function AccountInner() {
                 </button>
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-bold text-ink">{user.display_name || 'Account'}</h2>
-                <p className="truncate text-sm text-muted">{user.email}</p>
-                <p className="text-xs text-muted">Member since {fmtDate(user.created_at)}</p>
+                <h2 className="text-xl font-bold text-ink">{user.display_name || 'Account'}</h2>
+                <p className="flex items-center gap-1.5 text-base text-muted">
+                  <Mail className="h-4 w-4 shrink-0" aria-hidden />
+                  <span className="truncate">{user.email}</span>
+                </p>
+                <p className="flex items-center gap-1.5 text-sm text-muted">
+                  <Calendar className="h-4 w-4 shrink-0" aria-hidden />
+                  Member since {fmtDate(user.created_at)}
+                </p>
               </div>
-              <Button variant="secondary" onClick={() => setTab('profile')}>Edit Profile</Button>
               </div>
               {avatarPickerOpen && <div className="mt-5 w-full">{avatarPickerGrid}</div>}
             </Card>
