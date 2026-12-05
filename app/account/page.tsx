@@ -93,8 +93,13 @@ function AvatarImg({ url, name, email, size = 64, rounded = 'rounded-full', clas
   const [failed, setFailed] = useState(false);
   const initial = ((name || email || '?')[0] || '?').toUpperCase();
   if (url && !failed) {
+    // The backend returns a relative /v1/... avatar URL; on this
+    // frontend host it must go through the /api rewrite to the
+    // backend, or the <img> 404s (owner bug 2026-12-05 20:38: every
+    // custom upload showed broken). Absolute URLs pass through.
+    const src = url.startsWith('/v1/') ? `/api${url}` : url;
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" width={size} height={size} onError={() => setFailed(true)}
+    return <img src={src} alt="" width={size} height={size} onError={() => setFailed(true)}
       className={`shrink-0 ${rounded} object-cover ${className}`} style={{ width: size, height: size }} />;
   }
   return <span aria-hidden
@@ -834,7 +839,7 @@ function AccountInner() {
     <div key="your-upload" aria-label="Your uploaded avatar (current)" title="Your uploaded avatar"
       className="relative aspect-square w-full overflow-hidden rounded-card border-2 border-primary">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={user?.avatar_url || ''} alt="Your uploaded avatar" className="h-full w-full object-cover" />
+      <img src={user?.avatar_url ? (user.avatar_url.startsWith('/v1/') ? `/api${user.avatar_url}` : user.avatar_url) : ''} alt="Your uploaded avatar" className="h-full w-full object-cover" />
       <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>
     </div>
   ) : null;

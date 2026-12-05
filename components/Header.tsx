@@ -151,7 +151,7 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
                 className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                 {user.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.avatar_url} alt="" className="h-full w-full object-cover" />
+                  <img src={user.avatar_url.startsWith('/v1/') ? `/api${user.avatar_url}` : user.avatar_url} alt="" className="h-full w-full object-cover" />
                 ) : (
                   (user.display_name || user.email || '?')[0].toUpperCase()
                 )}
