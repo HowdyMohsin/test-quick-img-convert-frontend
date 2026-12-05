@@ -25,7 +25,7 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
   const showExit = (pathname === '/' || pathname === '/pricing') && !NO_CHROME_POPUP.includes(pathname);
   return <>
     <AnnouncementBar text={announcement} />
-    <Header me={me} loaded={loaded} onSignOut={refresh} />
+    <Header me={me} loaded={loaded} />
     <main className="min-h-[60vh]">{children}</main>
     <Footer />
     <ConsentBar />

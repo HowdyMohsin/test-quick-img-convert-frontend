@@ -3,9 +3,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { brand } from '@/lib/brand';
-import { apiFetch, fetchMe, fetchNotifications, ME_REFRESH_EVENT, type MeResponse } from '@/lib/api';
+import { fetchMe, fetchNotifications, ME_REFRESH_EVENT, type MeResponse } from '@/lib/api';
 import { Container } from './ui';
-import { ArrowLeftRight, Bell, CreditCard, LogOut, User, X } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 
 export function useMe() {
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -46,28 +46,12 @@ export function useMe() {
   return { me, loaded, refresh };
 }
 
-export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loaded: boolean; onSignOut?: () => void }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  // Clicking anywhere outside the profile dropdown (or the avatar
-  // button) closes it. The avatar button itself toggles via onClick;
-  // the mousedown listener only fires for clicks outside the wrapper.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [menuOpen]);
+export function Header({ me, loaded }: { me: MeResponse | null; loaded: boolean }) {
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [unread, setUnread] = useState(0);
-  const [signingOut, setSigningOut] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const user = me?.user;
-  const resetsIn = me?.usage?.resets_at ? Math.max(0, new Date(me.usage.resets_at).getTime() - Date.now()) : null;
-  const resetsText = resetsIn == null ? '' : `${Math.floor(resetsIn / 3600000)}h ${Math.floor((resetsIn % 3600000) / 60000)}m`;
 
   // The unread count is refreshed from the notifications endpoint (one
   // fetch gives list + count from the same query). There is NO drawer
@@ -81,24 +65,6 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
       setNotificationsLoaded(true);
     });
   }, [user, me?.unread_notifications]);
-
-  useEffect(() => { if (!user) setSigningOut(false); }, [user]);
-
-  const signOut = async () => {
-    if (signingOut) return;
-    setSigningOut(true);
-    setMenuOpen(false);
-    // The free backend sleeps when idle: awaiting the logout call can
-    // take up to a minute, during which the first click looked dead.
-    // Fire it, but never make the user wait more than 5s — the local
-    // sign-out (clearing the header state and leaving the page) happens
-    // regardless.
-    const logout = apiFetch('/v1/auth/logout', { method: 'POST' }).catch(() => {});
-    await Promise.race([logout, new Promise((r) => setTimeout(r, 5000))]);
-    onSignOut?.();
-    router.push('/');
-    router.refresh();
-  };
 
   return <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur">
     <Container className="flex h-16 items-center gap-4">
@@ -145,53 +111,29 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
                 <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-danger ring-2 ring-surface" aria-hidden />
               )}
             </button>
-            <div className="relative" ref={menuRef}>
-              <button onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-haspopup="menu"
-                aria-label="Account menu"
-                className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+            {/* Profile avatar (owner 2026-12-06): NO dropdown any more.
+                The avatar is a bit bigger and shows ONLY the active plan
+                badge, centred at its bottom edge. Clicking it goes
+                straight to the account page. Sign out lives on the
+                account page (Security tab). */}
+            <button onClick={() => router.push('/account')} aria-label="Account"
+              className="relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+              <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white">
                 {user.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={user.avatar_url.startsWith('/v1/') ? `/api${user.avatar_url}` : user.avatar_url} alt="" className="h-full w-full object-cover" />
                 ) : (
                   (user.display_name || user.email || '?')[0].toUpperCase()
                 )}
-              </button>
-              {menuOpen && (
-                <div role="menu" className="absolute right-0 mt-2 w-64 rounded-card-lg border border-line bg-surface py-1 shadow-card">
-                  <div className="border-b border-line px-4 py-2.5">
-                    <p className="flex items-center gap-2 text-sm font-bold text-ink">
-                      <span className="min-w-0 truncate">{user.display_name || user.email}</span>
-                      {/* The plan comes from the signed-in user's own
-                          session (/v1/me user.plan) — never hard-coded,
-                          so it shows whichever plan the user has,
-                          including an admin-created plan they bought. */}
-                      <span className="shrink-0 rounded-full bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-[11px] font-bold text-primary">{(user.plan || 'free').split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</span>
-                    </p>
-                    <p className="truncate text-xs text-muted">{user.email}</p>
-                    {me?.usage && (
-                      <p className="mt-1 text-xs text-muted">{me.usage.used} of {me.usage.limit} conversions used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
-                    )}
-                  </div>
-                  {[
-                    { href: '/account?tab=overview', label: 'Account', Icon: User },
-                    { href: '/account?tab=conversions', label: 'Conversions', Icon: ArrowLeftRight },
-                    { href: '/account?tab=plan', label: 'Plan and billing', Icon: CreditCard },
-                  ].map((l) => (
-                    <Link key={l.href} role="menuitem" href={l.href} onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"><l.Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden />{l.label}</Link>
-                  ))}
-                  {/* Notifications is a link to the Notifications tab now —
-                      the drawer is deleted. */}
-                  <Link role="menuitem" href="/account?tab=notifications" onClick={() => setMenuOpen(false)}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
-                    <Bell className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-                    Notifications
-                    {unread > 0 && <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">{unread}</span>}
-                  </Link>
-                  <button role="menuitem" onClick={signOut} disabled={signingOut} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-danger hover:bg-soft disabled:opacity-50"><LogOut className="h-4 w-4 shrink-0" aria-hidden />{signingOut ? 'Signing out…' : 'Sign out'}</button>
-                </div>
-              )}
-            </div>
+              </span>
+              {/* Active plan badge (from the signed-in user's own session
+                  /v1/me user.plan — never hard-coded, so it shows
+                  whichever plan the user has, including an admin-created
+                  plan they bought). */}
+              <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ring-2 ring-surface shadow-sm">
+                {(user.plan || 'free').split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+              </span>
+            </button>
           </>
         )}
       </div>
