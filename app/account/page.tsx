@@ -963,7 +963,7 @@ function AccountInner() {
                 </button>
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-2xl font-bold text-ink">{user.display_name || 'Account'}</h2>
+                <h2 className="text-3xl font-bold text-ink">{user.display_name || 'Account'}</h2>
                 <p className="flex items-center gap-1.5 text-lg text-muted">
                   <Mail className="h-[19px] w-[19px] shrink-0" aria-hidden />
                   <span className="truncate">{user.email}</span>
