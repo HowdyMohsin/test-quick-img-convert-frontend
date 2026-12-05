@@ -190,10 +190,13 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
   );
 }
 
-// ---- Toast ----
+// Toast: dark pill with white text in BOTH themes. It used bg-ink, but
+// --color-ink flips to near-white in dark theme, so the toast rendered
+// light-on-light (white text on a near-white pill) and was unreadable
+// (owner bug 2026-12-05 05:49). bg-slate-900 stays dark in both themes.
 export function Toast({ message, onClose }: { message: string; onClose: () => void }) {
   useEffect(() => { const t = setTimeout(onClose, 6000); return () => clearTimeout(t); }, [onClose]);
-  return <div role="status" className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-card-lg bg-ink px-4 py-3 text-sm text-white shadow-card">
+  return <div role="status" className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-card-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-card">
     <span>{message}</span>
     <button onClick={onClose} aria-label="Dismiss" className="rounded p-1 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X className="h-4 w-4" /></button>
   </div>;
