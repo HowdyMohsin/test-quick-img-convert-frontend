@@ -71,9 +71,23 @@ function PricingInner() {
       .catch(() => {});
   }, []);
 
+  // Confirm a Stripe Checkout session once, so the plan upgrades even
+  // when the webhook has not (yet) arrived. The confirm endpoint is
+  // idempotent; the ref only stops a double toast in StrictMode.
+  const confirmedRef = React.useRef(false);
   useEffect(() => {
-    if (params.get('success')) setToast('Payment completed — your plan has been upgraded.');
-    if (params.get('cancelled')) setToast('Checkout was cancelled. No payment was taken.');
+    if (params.get('cancelled')) { setToast('Checkout was cancelled. No payment was taken.'); return; }
+    if (!params.get('success')) return;
+    const sid = params.get('session_id');
+    if (!sid) { setToast('Payment completed — your plan has been upgraded.'); return; }
+    if (confirmedRef.current) return;
+    confirmedRef.current = true;
+    apiFetch<{ status?: string; plan?: string }>('/v1/payments/stripe/confirm', { method: 'POST', body: { session_id: sid } })
+      .then((d) => {
+        if (d?.plan) { setToast('Payment completed — your plan has been upgraded.'); fetchMe().then(setMe); }
+        else setToast('Payment completed — your plan has been upgraded.');
+      })
+      .catch(() => setToast('Payment completed. If your plan has not updated yet, reload this page in a moment.'));
   }, [params]);
 
   const price = (p: Plan) => {
