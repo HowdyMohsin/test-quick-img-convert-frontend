@@ -118,7 +118,7 @@ export function Header({ me, loaded }: { me: MeResponse | null; loaded: boolean 
                 account page (Security tab). */}
             <button onClick={() => router.push('/account')} aria-label="Account"
               className="relative shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
-              <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-bold text-white">
+              <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-primary bg-primary text-sm font-bold text-white">
                 {user.avatar_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={user.avatar_url.startsWith('/v1/') ? `/api${user.avatar_url}` : user.avatar_url} alt="" className="h-full w-full object-cover" />
