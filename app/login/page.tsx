@@ -396,11 +396,12 @@ function LoginInner() {
       <div className="text-center">
         <AuthTitle>Two-factor authentication</AuthTitle>
         <AuthSub>Your account has two-factor authentication turned on. Enter the 6-digit code from your authenticator app, or a recovery code, to finish signing in as <strong className="text-ink">{email}</strong>.</AuthSub>
+        {!emailOtpSent ? (
         <form onSubmit={verifyTwoFactor} className="mt-6 grid gap-[18px] text-left" noValidate>
           <AuthField label="2FA code or recovery code" name="two-factor-code" autoFocus autoComplete="one-time-code" placeholder="6-digit code or recovery code" maxLength={128}
             value={twoFactorCode} onChange={(e) => { setTwoFactorCode(e.target.value.trimStart().slice(0, 128)); setTwoFactorError(''); }} error={twoFactorError} />
           <div className="flex justify-center text-[13px]">
-            <button type="button" onClick={sendEmailOtp} disabled={emailOtpSending || emailOtpCooldown > 0} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8] disabled:opacity-60 disabled:no-underline">{emailOtpSending ? 'Sending…' : emailOtpSent ? (emailOtpCooldown > 0 ? `Resend email OTP in ${emailOtpCooldown}s` : 'Resend email OTP') : 'email OTP verify'}</button>
+            <button type="button" onClick={sendEmailOtp} disabled={emailOtpSending || emailOtpCooldown > 0} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8] disabled:opacity-60 disabled:no-underline">{emailOtpSending ? 'Sending…' : 'email OTP verify'}</button>
           </div>
           <div className="rounded-[14px] border border-[#c7dbfa] bg-[#e8f0fe] px-4 py-3.5 text-center dark:border-blue-900 dark:bg-blue-950/50">
             <p className="text-[12.5px] text-[#1e40af] dark:text-blue-200">Lost your authenticator app? Enter one of your recovery codes here.</p>
@@ -409,13 +410,17 @@ function LoginInner() {
             <AuthPill type="submit" loading={twoFactorLoading}>Verify &amp; sign in</AuthPill>
           </div>
         </form>
-        {emailOtpSent && (
+        ) : (
           <form onSubmit={verifyEmailOtp} className="mt-6 grid gap-[18px] text-left" noValidate>
             <AuthField label="Email OTP code" name="email-otp-code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6}
               value={emailOtpCode} onChange={(e) => { setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setEmailOtpError(''); }} error={emailOtpError} />
             <p className="text-[12.5px] text-muted">We sent a 6-digit code to <strong className="text-ink">{email}</strong> — enter it below to finish signing in.</p>
             <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
               <AuthPill type="submit" loading={emailOtpVerifying}>Verify email OTP</AuthPill>
+            </div>
+            <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-[13px]">
+              <button type="button" onClick={sendEmailOtp} disabled={emailOtpSending || emailOtpCooldown > 0} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8] disabled:opacity-60 disabled:no-underline">{emailOtpSending ? 'Sending…' : emailOtpCooldown > 0 ? `Resend email OTP in ${emailOtpCooldown}s` : 'Resend email OTP'}</button>
+              <button type="button" onClick={() => { setEmailOtpSent(false); setEmailOtpError(''); }} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8]">Use authenticator app instead</button>
             </div>
           </form>
         )}
