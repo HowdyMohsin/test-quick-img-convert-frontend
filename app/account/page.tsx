@@ -447,6 +447,12 @@ function AccountInner() {
   // opens it; the circle morphs into a slightly rounded square box and
   // the name/email fields make room for the upload box + avatar grid.
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  // Pending avatar selection (owner 2026-12-06): clicking a default
+  // avatar in the picker only SELECTS it locally — it does NOT save.
+  // The Save button (shown at the top while the picker is open) saves
+  // the pending choice; the X button cancels it. null = no pending
+  // default (e.g. the user currently has a custom upload).
+  const [pendingAvatarKey, setPendingAvatarKey] = useState<string | null>(null);
   // Custom avatar upload (Q7, owner 04:39): the picked file's object
   // URL (shown in the crop/position editor) and the editor's state.
   const customFileRef = useRef<HTMLInputElement>(null);
@@ -665,13 +671,21 @@ function AccountInner() {
     try { await apiFetch('/v1/me', { method: 'PATCH', body: { marketing_opt_in: marketing, email_notifications: emailNotifications } }); setToast('Email preferences saved.'); load(); }
     catch (e: any) { setToast(e?.message || 'Could not save email preferences.'); }
   };
-  const pickAvatar = async (key: string) => {
+  // Avatar picker: open (pending = current default, if any), close
+  // (discard the pending choice), select (local only, no save), and
+  // save the pending choice. Owner 2026-12-06: clicking an avatar must
+  // only select it; only the Save button saves it.
+  const openAvatarPicker = () => { setPendingAvatarKey(user?.avatar_key ?? null); setAvatarPickerOpen(true); };
+  const closeAvatarPicker = () => { setAvatarPickerOpen(false); setPendingAvatarKey(null); };
+  const selectAvatar = (key: string) => { setPendingAvatarKey(key); };
+  const savePendingAvatar = async () => {
+    if (!pendingAvatarKey || pendingAvatarKey === user?.avatar_key) return;
     setAvatarSaving(true);
     try {
-      await apiFetch('/v1/me', { method: 'PATCH', body: { avatar_key: key } });
+      await apiFetch('/v1/me', { method: 'PATCH', body: { avatar_key: pendingAvatarKey } });
       setToast('Avatar updated.');
       await load();
-      setAvatarPickerOpen(false);
+      closeAvatarPicker();
       // A default replaces a custom upload (and vice versa) — the
       // header reads /v1/me itself, so tell it to re-fetch.
       notifyMeChanged();
@@ -705,6 +719,7 @@ function AccountInner() {
       setToast('Avatar updated.');
       await load();
       setAvatarPickerOpen(false);
+      setPendingAvatarKey(null);
       notifyMeChanged();
     } catch (e: any) { setToast(e?.message || 'Could not upload your avatar.'); }
     setAvatarUploading(false);
@@ -861,11 +876,11 @@ function AccountInner() {
         </button>
         {customAvatarTile}
         {avatars?.map((a) => {
-            const selected = user.avatar_key === a.key;
+            const selected = pendingAvatarKey === a.key;
             const img = a.image_url ? `/api${a.image_url}` : null;
             return (
               <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
-                disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
+                disabled={avatarSaving} onClick={() => selectAvatar(a.key)}
                 className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
                 {img ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -940,7 +955,7 @@ function AccountInner() {
                   size={avatarPickerOpen ? 120 : 84}
                   rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
                   className="avatar-morph" />
-                <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
+                <button type="button" onClick={() => { if (avatarPickerOpen) closeAvatarPicker(); else openAvatarPicker(); }}
                   aria-label={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
                   title={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
                   className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -958,6 +973,19 @@ function AccountInner() {
                   Member since {fmtDate(user.created_at)}
                 </p>
               </div>
+              {/* Avatar edit actions (owner 2026-12-06): shown ONLY while
+                  the picker is open. Clicking an avatar only selects it;
+                  Save saves the pending choice; X cancels the edit. */}
+              {avatarPickerOpen && (
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button className="acct-btn-grad" onClick={() => void savePendingAvatar()}
+                    disabled={!pendingAvatarKey || pendingAvatarKey === user?.avatar_key || avatarSaving}>Save</Button>
+                  <button type="button" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    <X className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
+              )}
               </div>
               {avatarPickerOpen && <div className="mt-5 w-full">{avatarPickerGrid}</div>}
             </Card>
@@ -1561,29 +1589,42 @@ function AccountInner() {
                         <p className="text-sm text-muted">Update your profile information.</p>
                       </div>
                     </div>
-                    <Button className="acct-btn-grad" onClick={saveSettings}>Save Changes</Button>
+                    {avatarPickerOpen ? (
+                      <div className="flex items-center gap-2">
+                        <Button className="acct-btn-grad" onClick={() => void savePendingAvatar()}
+                          disabled={!pendingAvatarKey || pendingAvatarKey === user?.avatar_key || avatarSaving}>Save</Button>
+                        <button type="button" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel"
+                          className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                          <X className="h-4 w-4" aria-hidden />
+                        </button>
+                      </div>
+                    ) : (
+                      <Button className="acct-btn-grad" onClick={saveSettings}>Save Changes</Button>
+                    )}
                   </div>
                   <div className="mt-5 flex flex-wrap items-start gap-5">
-                    {/* Avatar picker (owner 2026-12-05 05:06 + 05:30): a
-                        pencil sits on the circular avatar and opens the
-                        picker. Opening morphs the circle into a slightly
-                        rounded 1x1 square box, hides the name/email
-                        fields, and shows the avatar grid (upload box
-                        first) in their place. Picking a default or
-                        uploading a photo closes the picker again. The
-                        morph MUST stay smooth: this is ONE element that
-                        never remounts — only its size (88 -> 120) and
-                        border-radius change, animated by .avatar-morph
-                        (see globals.css). The circle uses rounded-[50%],
-                        NOT rounded-full (9999px): a 9999px radius stays
-                        circular until the last instant, which is why the
-                        old morph looked sudden. */}
+                    {/* Avatar picker (owner 2026-12-05 05:06 + 05:30, flow
+                        changed 2026-12-06): a pencil sits on the circular
+                        avatar and opens the picker. Opening morphs the
+                        circle into a slightly rounded 1x1 square box,
+                        hides the name/email fields, and shows the avatar
+                        grid (upload box first) in their place. Clicking
+                        a default only SELECTS it (pending); the Save
+                        button at the top saves it and the X button
+                        cancels. Uploading a photo still saves through
+                        the crop editor. The morph MUST stay smooth: this
+                        is ONE element that never remounts — only its size
+                        (88 -> 120) and border-radius change, animated by
+                        .avatar-morph (see globals.css). The circle uses
+                        rounded-[50%], NOT rounded-full (9999px): a 9999px
+                        radius stays circular until the last instant, which
+                        is why the old morph looked sudden. */}
                     <div className="relative shrink-0">
                       <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
                         size={avatarPickerOpen ? 120 : 88}
                         rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
                         className="avatar-morph" />
-                      <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
+                      <button type="button" onClick={() => { if (avatarPickerOpen) closeAvatarPicker(); else openAvatarPicker(); }}
                         aria-label={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
                         title={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
                         className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
