@@ -56,6 +56,22 @@ const textOf = (v: unknown): string => (typeof v === 'string' && v ? v : typeof 
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
+// 2FA setup (owner 2026-12-05 05:32): the manual entry code is the
+// base32 TOTP secret. The backend returns it as `secret`, but a
+// backend that only returns the otpauth URL carries the same secret
+// in its ?secret= query param — derive it so the manual code is
+// ALWAYS shown below the QR code, never dropped when a QR image
+// exists. Never invent a secret: null when neither source has one.
+const secretFromOtpauthUrl = (url?: string | null): string | null => {
+  if (!url) return null;
+  try {
+    const s = new URL(url).searchParams.get('secret');
+    if (s) return s;
+  } catch { /* not a parseable URL — fall through to the regex */ }
+  const m = /[?&]secret=([^&]+)/.exec(url);
+  return m ? decodeURIComponent(m[1]) : null;
+};
+
 // Avatar: square <img> when the backend gives an avatar_url, initial
 // letter fallback when it is missing or the image fails to load.
 // Q2 (owner 04:28): the 10 default avatars are ILLUSTRATED FILE FORMATS
@@ -841,9 +857,15 @@ function AccountInner() {
   notifications.forEach((n: any) => { const c = notifCategory(n); notifCounts[c] = (notifCounts[c] || 0) + 1; });
   const filteredNotifs = notifFilter === 'all' ? notifications : notifications.filter((n: any) => notifCategory(n) === notifFilter);
 
+  // 2FA setup: the manual code shown below the QR code — the backend
+  // `secret` when present, else the secret parsed out of the otpauth
+  // URL, so the manual code is always available (owner 05:32).
+  const twoFaManualSecret = twoFaSetup ? (twoFaSetup.secret || secretFromOtpauthUrl(twoFaSetup.otpauth_url)) : null;
+
   // Q7: avatar_key and the custom upload are mutually exclusive on the
   // backend — exactly one is current. When the custom upload is
-  // current, its tile shows first in the grid with the selected ring.
+  // current, its tile shows SECOND in the grid (right after the Upload
+  // box, owner 2026-12-05 05:30) with the selected ring.
   const isCustomAvatar = Boolean(user?.avatar_custom && user?.avatar_url);
   const customAvatarTile = isCustomAvatar ? (
     <div key="your-upload" aria-label="Your uploaded avatar (current)" title="Your uploaded avatar"
@@ -1379,7 +1401,20 @@ function AccountInner() {
                   ) : twoFaSetup.otpauth_url ? (
                     <CopyField label="Authenticator setup link" value={twoFaSetup.otpauth_url} />
                   ) : null}
-                  {twoFaSetup.secret && <CopyField label="Manual setup key" value={twoFaSetup.secret} />}
+                  {/* Manual setup code (owner 2026-12-05 05:32): ALWAYS
+                      shown, below the QR code at the end of the setup —
+                      the base32 TOTP secret the user types into the
+                      authenticator app when they cannot scan the QR
+                      code. No QR library is installed, so when the
+                      backend gives no QR image the otpauth URL above is
+                      the fallback; the secret itself never leaves this
+                      page (never sent to a third-party QR service). */}
+                  {twoFaManualSecret && (
+                    <div>
+                      <CopyField label="Manual setup code" value={twoFaManualSecret} />
+                      <p className="mt-1 text-xs text-muted">Can&apos;t scan the code? Enter this key manually in your authenticator app.</p>
+                    </div>
+                  )}
                   <Input label="6-digit code" inputMode="numeric" value={twoFaCode} maxLength={6}
                     onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
                   <div className="flex flex-wrap gap-2">
@@ -1508,18 +1543,25 @@ function AccountInner() {
                     <Button className="acct-btn-grad" onClick={saveSettings}>Save Changes</Button>
                   </div>
                   <div className="mt-5 flex flex-wrap items-start gap-5">
-                    {/* Avatar picker (owner 2026-12-05 05:06): a pencil sits
-                        on the circular avatar and opens the picker. Opening
-                        morphs the circle into a slightly rounded 1x1 square
-                        box (border-radius + size transition), hides the
-                        name/email fields, and shows the upload box with the
-                        default avatars below it. Picking a default or
-                        uploading a photo closes the picker again. */}
+                    {/* Avatar picker (owner 2026-12-05 05:06 + 05:30): a
+                        pencil sits on the circular avatar and opens the
+                        picker. Opening morphs the circle into a slightly
+                        rounded 1x1 square box, hides the name/email
+                        fields, and shows the avatar grid (upload box
+                        first) in their place. Picking a default or
+                        uploading a photo closes the picker again. The
+                        morph MUST stay smooth: this is ONE element that
+                        never remounts — only its size (88 -> 120) and
+                        border-radius change, animated by .avatar-morph
+                        (see globals.css). The circle uses rounded-[50%],
+                        NOT rounded-full (9999px): a 9999px radius stays
+                        circular until the last instant, which is why the
+                        old morph looked sudden. */}
                     <div className="relative shrink-0">
                       <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
                         size={avatarPickerOpen ? 120 : 88}
-                        rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-full'}
-                        className="transition-all duration-500 ease-in-out" />
+                        rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
+                        className="avatar-morph" />
                       <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
                         aria-label={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
                         title={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
@@ -1536,23 +1578,24 @@ function AccountInner() {
                         </div>
                       ) : (
                         <div>
-                          <button type="button" onClick={() => customFileRef.current?.click()}
-                            disabled={avatarSaving || avatarUploading} aria-label="Upload your image"
-                            className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line bg-surface px-4 py-3 text-sm font-semibold text-muted transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
-                            <Upload className="h-4 w-4" aria-hidden />
-                            Upload your image
-                          </button>
-                          <p className="mt-2 text-xs text-muted">PNG, JPEG or WebP, up to 5 MB.</p>
-                          {avatarsError ? (
-                            <p className="mt-3 text-sm text-muted">Avatars unavailable — try again later.</p>
-                          ) : avatars === null ? (
-                            <p className="mt-3 text-sm text-muted">Loading avatars…</p>
-                          ) : avatars.length === 0 && !customAvatarTile ? (
-                            <p className="mt-3 text-sm text-muted">No avatars yet.</p>
-                          ) : (
-                            <div className="mt-3 grid grid-cols-5 gap-3" role="radiogroup" aria-label="Choose an avatar">
-                              {customAvatarTile}
-                              {avatars.map((a) => {
+                          {/* Avatar grid (owner 2026-12-05 05:30): the
+                              "Upload your image" box is a tile INSIDE the
+                              grid at the FIRST position, then the current
+                              custom photo (if any), then the default
+                              avatars. Tiles are smaller than before: 6
+                              columns in a capped-width grid. The upload
+                              tile stays available while the defaults load
+                              or fail, so uploading never depends on the
+                              defaults list. */}
+                          <div className="mt-3 grid max-w-xl grid-cols-6 gap-3" role="radiogroup" aria-label="Choose an avatar">
+                            <button type="button" onClick={() => customFileRef.current?.click()}
+                              disabled={avatarSaving || avatarUploading} aria-label="Upload your image" title="Upload your image"
+                              className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-line bg-surface text-muted transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+                              <Upload className="h-5 w-5" aria-hidden />
+                              <span className="text-[11px] font-semibold leading-none">Upload</span>
+                            </button>
+                            {customAvatarTile}
+                            {avatars?.map((a) => {
                                 const selected = user.avatar_key === a.key;
                                 const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
                                 return (
@@ -1571,8 +1614,15 @@ function AccountInner() {
                                   </button>
                                 );
                               })}
-                            </div>
-                          )}
+                          </div>
+                          <p className="mt-2 text-xs text-muted">PNG, JPEG or WebP, up to 5 MB.</p>
+                          {avatarsError ? (
+                            <p className="mt-3 text-sm text-muted">Avatars unavailable — try again later.</p>
+                          ) : avatars === null ? (
+                            <p className="mt-3 text-sm text-muted">Loading avatars…</p>
+                          ) : avatars.length === 0 && !customAvatarTile ? (
+                            <p className="mt-3 text-sm text-muted">No avatars yet.</p>
+                          ) : null}
                         </div>
                       )}
                     </div>

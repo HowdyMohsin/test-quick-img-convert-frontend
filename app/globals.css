@@ -213,6 +213,21 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
   box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
 }
 .acct-btn-grad:hover { filter: brightness(1.08); }
+/* Avatar picker morph (owner 2026-12-05 05:30): the circle-to-square
+   morph must be a REAL animation, not a jump. The old
+   `transition-all` + `rounded-full` (9999px) looked sudden because a
+   9999px radius stays visually circular until the last instant of the
+   interpolation — the corners only visibly change once the radius
+   drops below ~half the box size. The picker therefore passes
+   `rounded-[50%]` for the circle, so the radius interpolates
+   50% -> 0.5rem gradually through the whole animation. This single
+   transition declaration (width/height/border-radius, 500ms
+   ease-in-out) cannot be beaten by Tailwind utility ordering, and the
+   morphing element is never remounted — only its size + radius
+   change. */
+.avatar-morph {
+  transition: width 500ms ease-in-out, height 500ms ease-in-out, border-radius 500ms ease-in-out;
+}
 @media (prefers-color-scheme: dark) {
   .acct-card {
     background: linear-gradient(135deg, #171233 0%, #1e1b4b 55%, #2e1065 100%);
