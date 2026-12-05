@@ -27,7 +27,7 @@ const TABS = [
   { id: 'usage', label: 'Usage Stats' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Security' },
-  { id: 'settings', label: 'Settings' },
+  { id: 'profile', label: 'Profile' },
   { id: 'help', label: 'Help & Support' },
 ];
 const VALID_TABS = new Set(TABS.map((t) => t.id));
@@ -388,9 +388,6 @@ function AccountInner() {
   const [avatarUploading, setAvatarUploading] = useState(false);
   // Revoke the previous object URL whenever it is replaced or cleared.
   useEffect(() => () => { if (editorSrc) URL.revokeObjectURL(editorSrc); }, [editorSrc]);
-  const [settingsSub, setSettingsSub] = useState('profile');
-  const [language, setLanguage] = useState('en');
-  const [region, setRegion] = useState('auto');
 
   // 2FA state. Endpoints are the user-2FA contract (POST /v1/auth/2fa/*);
   // every call tolerates a 404 — the backend may not have the endpoints
@@ -594,19 +591,19 @@ function AccountInner() {
       setToast('All other sessions signed out.');
     } catch { setToast('Could not sign out other sessions.'); }
   };
-  const exportData = async () => {
-    try {
-      const res = await fetch('/api/v1/me/export', { credentials: 'include' });
-      if (!res.ok) throw new Error('Export failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = 'my-data.json'; a.click(); URL.revokeObjectURL(url);
-    } catch { setToast('Export is not available right now.'); }
-  };
   const saveSettings = async () => {
     if (!displayName.trim()) { setToast('Display name cannot be blank.'); return; }
-    try { await apiFetch('/v1/me', { method: 'PATCH', body: { display_name: displayName.trim(), marketing_emails: marketing } }); setToast('Settings saved.'); load(); }
+    try { await apiFetch('/v1/me', { method: 'PATCH', body: { display_name: displayName.trim() } }); setToast('Settings saved.'); load(); }
     catch (e: any) { setToast(e?.message || 'Could not save settings.'); }
+  };
+  // Email preferences (Notifications tab, owner 2026-12-05): the two
+  // email toggles moved here from Settings → Preferences. The marketing
+  // toggle saves to the backend's marketing_opt_in field (PATCH /v1/me)
+  // — the same field the page reads it from. The "Email notifications"
+  // toggle has no backend field, so it stays display-only, as before.
+  const saveEmailPreferences = async () => {
+    try { await apiFetch('/v1/me', { method: 'PATCH', body: { marketing_opt_in: marketing } }); setToast('Email preferences saved.'); load(); }
+    catch (e: any) { setToast(e?.message || 'Could not save email preferences.'); }
   };
   const pickAvatar = async (key: string) => {
     setAvatarSaving(true);
@@ -837,7 +834,7 @@ function AccountInner() {
                 <p className="truncate text-sm text-muted">{user.email}</p>
                 <p className="text-xs text-muted">Member since {fmtDate(user.created_at)}</p>
               </div>
-              <Button variant="secondary" onClick={() => setTab('settings')}>Edit Profile</Button>
+              <Button variant="secondary" onClick={() => setTab('profile')}>Edit Profile</Button>
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               <div className="rounded-card bg-soft p-4">
@@ -1153,6 +1150,19 @@ function AccountInner() {
               )}
             </Card>
           </div>
+          <Card className="mt-4 p-6">
+            <h3 className="font-bold text-ink">Email Preferences</h3>
+            <p className="mt-1 text-sm text-muted">Choose which emails you receive from us.</p>
+            <div className="mt-4 flex items-center gap-3">
+              <Switch checked={marketing} onChange={setMarketing} label="Marketing emails" />
+              <span className="text-sm text-muted">Marketing emails (transactional emails are always on)</span>
+            </div>
+            <div className="mt-4 flex items-center gap-3">
+              <Switch checked={unreadCount === 0} onChange={() => {}} label="Email notifications" />
+              <span className="text-sm text-muted">Email notifications for conversions and plan updates</span>
+            </div>
+            <Button className="mt-5" onClick={saveEmailPreferences}>Save Changes</Button>
+          </Card>
         </div>
       )}
 
@@ -1309,30 +1319,24 @@ function AccountInner() {
               <Button onClick={changeEmail} disabled={!newEmail || !emailPw}>Change email</Button>
             </div>
           </Card>
+          {/* Danger zone (owner 2026-12-05): moved here from Settings →
+              Advanced Settings. The delete-account modal below is shared,
+              so the flow is unchanged. */}
+          <Card className="border-danger/40 p-6">
+            <h3 className="font-bold text-danger">Danger zone</h3>
+            <p className="mt-1 text-sm text-muted">Deleting your account cancels your subscription, removes your files immediately, and anonymizes your personal data.</p>
+            <Button variant="danger" className="mt-3" onClick={() => setDeleteConfirm(true)}>Delete account</Button>
+          </Card>
         </div>
       )}
 
-      {tab === 'settings' && (
-        <div>
+      {tab === 'profile' && (
+        <div className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-ink">Account Settings</h2>
-            <p className="text-sm text-muted">Manage your account preferences and settings.</p>
+            <h2 className="text-lg font-bold text-ink">Profile</h2>
+            <p className="text-sm text-muted">Manage your profile information.</p>
           </div>
-          <div className="mt-5 grid gap-4 lg:grid-cols-[240px_1fr]">
-            <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
-              {[
-                { id: 'profile', label: 'Profile Settings' },
-                { id: 'preferences', label: 'Preferences' },
-                { id: 'language', label: 'Language & Region' },
-                { id: 'advanced', label: 'Advanced Settings' },
-              ].map((s) => (
-                <button key={s.id} onClick={() => setSettingsSub(s.id)} aria-pressed={settingsSub === s.id}
-                  className={`min-h-[44px] whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${settingsSub === s.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{s.label}</button>
-              ))}
-            </div>
-            <div className="space-y-4">
-              {settingsSub === 'profile' && (
-                <Card className="p-6">
+          <Card className="p-6">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="font-bold text-ink">Profile Information</h3>
@@ -1402,51 +1406,6 @@ function AccountInner() {
                     )}
                   </Modal>
                 </Card>
-              )}
-              {settingsSub === 'preferences' && (
-                <Card className="p-6">
-                  <h3 className="font-bold text-ink">Preferences</h3>
-                  <div className="mt-4 flex items-center gap-3">
-                    <Switch checked={marketing} onChange={setMarketing} label="Marketing emails" />
-                    <span className="text-sm text-muted">Marketing emails (transactional emails are always on)</span>
-                  </div>
-                  <div className="mt-4 flex items-center gap-3">
-                    <Switch checked={unreadCount === 0} onChange={() => {}} label="Email notifications" />
-                    <span className="text-sm text-muted">Email notifications for conversions and plan updates</span>
-                  </div>
-                  <Button className="mt-5" onClick={saveSettings}>Save Changes</Button>
-                </Card>
-              )}
-              {settingsSub === 'language' && (
-                <Card className="p-6">
-                  <h3 className="font-bold text-ink">Language &amp; Region</h3>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <Select label="Language" value={language} onChange={(e) => setLanguage(e.target.value)}>
-                      <option value="en">English</option>
-                    </Select>
-                    <Select label="Region" value={region} onChange={(e) => setRegion(e.target.value)}>
-                      <option value="auto">Automatic</option>
-                    </Select>
-                  </div>
-                  <p className="mt-3 text-xs text-muted">More languages will be added later. Dates on this page use English (US) formatting.</p>
-                </Card>
-              )}
-              {settingsSub === 'advanced' && (
-                <>
-                  <Card className="p-6">
-                    <h3 className="font-bold text-ink">Export my data</h3>
-                    <p className="mt-1 text-sm text-muted">Download a JSON file with your profile, conversion history, and payments.</p>
-                    <Button variant="secondary" className="mt-3" onClick={exportData}>Export my data</Button>
-                  </Card>
-                  <Card className="border-danger/40 p-6">
-                    <h3 className="font-bold text-danger">Danger zone</h3>
-                    <p className="mt-1 text-sm text-muted">Deleting your account cancels your subscription, removes your files immediately, and anonymizes your personal data.</p>
-                    <Button variant="danger" className="mt-3" onClick={() => setDeleteConfirm(true)}>Delete account</Button>
-                  </Card>
-                </>
-              )}
-            </div>
-          </div>
         </div>
       )}
 
