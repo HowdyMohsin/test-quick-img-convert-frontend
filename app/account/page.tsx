@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, BarChart3, Bell, BookOpen, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
-  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, toCodeLength,
+  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray,
   type AvatarOption, type MeResponse,
 } from '@/lib/api';
 import { Accordion, Badge, Button, Card, Container, CopyField, Input, Modal, PasswordField, Progress, Select, Switch, Tabs, Toast } from '@/components/ui';
@@ -461,24 +461,11 @@ function AccountInner() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [twoFaError, setTwoFaError] = useState('');
 
-  // Change password via the existing reset-password OTP flow: FIRST the
-  // email is verified (code sent to the user's email), THEN the new
-  // password applies. No new flow invented.
-  const [pwStep, setPwStep] = useState<'idle' | 'code' | 'new'>('idle');
-  const [pwCode, setPwCode] = useState('');
-  const [pwCodeLength, setPwCodeLength] = useState(8);
-  const [pwResetToken, setPwResetToken] = useState('');
-  const [pwNew, setPwNew] = useState('');
-  const [pwConfirm, setPwConfirm] = useState('');
-  const [pwBusy, setPwBusy] = useState(false);
-  const [pwError, setPwError] = useState('');
-  const [pwInfo, setPwInfo] = useState('');
-  const [pwCooldown, setPwCooldown] = useState(0);
-  useEffect(() => {
-    if (pwCooldown <= 0) return;
-    const t = setTimeout(() => setPwCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [pwCooldown]);
+  // Change password is NOT done inline in the Security tab (owner order
+  // 2026-12-05 05:39/05:40). The Change Password button navigates to the
+  // reset page (forgot-password), which verifies the email by OTP code
+  // first and then sets the new password. After the reset the user signs
+  // in with the new password and lands on the account page.
 
   const load = async () => {
     const m = await fetchMe();
@@ -801,42 +788,8 @@ function AccountInner() {
     const a = document.createElement('a'); a.href = url; a.download = 'quick-img-convert-recovery-codes.txt'; a.click(); URL.revokeObjectURL(url);
   };
 
-  // ---- Change password (existing reset-password OTP flow) ----
-  const sendPwCode = async () => {
-    if (!user?.email) return;
-    setPwBusy(true); setPwError(''); setPwInfo('');
-    try {
-      const res: any = await apiFetch('/v1/auth/forgot-password', { method: 'POST', body: { email: user.email } });
-      setPwCodeLength(toCodeLength(res?.code_length, 8));
-      setPwInfo(res?.message || `We sent a code to ${user.email}. Check your inbox (and spam folder).`);
-      setPwCode('');
-      setPwStep('code');
-      setPwCooldown(60);
-    } catch (e: any) { setPwError(e?.message || 'Could not send the verification code.'); }
-    setPwBusy(false);
-  };
-  const verifyPwCode = async () => {
-    if (!new RegExp(`^\\d{${pwCodeLength}}$`).test(pwCode.trim())) { setPwError(`Enter the ${pwCodeLength}-digit code.`); return; }
-    setPwBusy(true); setPwError('');
-    try {
-      const res: any = await apiFetch('/v1/auth/verify-reset-otp', { method: 'POST', body: { email: user?.email, code: pwCode.trim() } });
-      if (!res?.reset_token) throw new Error('That code did not work. Check it and try again.');
-      setPwResetToken(res.reset_token);
-      setPwStep('new');
-    } catch (e: any) { setPwError(e?.message || 'That code did not work. Check it and try again.'); }
-    setPwBusy(false);
-  };
-  const applyNewPassword = async () => {
-    if (pwNew.length < 8) { setPwError('Password must be at least 8 characters.'); return; }
-    if (pwNew !== pwConfirm) { setPwError('Passwords do not match.'); return; }
-    setPwBusy(true); setPwError('');
-    try {
-      await apiFetch('/v1/auth/reset-password', { method: 'POST', body: { token: pwResetToken, password: pwNew } });
-      setToast('Password changed. Please sign in again.');
-      router.push('/login?reset=done');
-    } catch (e: any) { setPwError(e?.message || 'Could not change the password.'); }
-    setPwBusy(false);
-  };
+  // (Change password now navigates to the reset page — see the Password
+  // card below. No inline reset flow lives here anymore.)
 
   if (loading) return <Container className="py-10"><p className="text-muted">Loading your account…</p></Container>;
   if (loadError || !user) return <Container className="py-10">
@@ -1346,34 +1299,10 @@ function AccountInner() {
                 <h3 className="font-bold text-ink">Password</h3>
               </div>
               <p className="mt-1 text-sm text-muted">Change your password — we first send a verification code to your email, then the new password applies.</p>
-              {pwStep === 'idle' && (
-                <div className="mt-4">
-                  <Button onClick={sendPwCode} loading={pwBusy}>Change Password <ArrowRight className="h-4 w-4" aria-hidden /></Button>
-                  <p className="mt-2 text-xs text-muted">A code will be sent to {user.email}.</p>
-                </div>
-              )}
-              {pwStep === 'code' && (
-                <div className="mt-4 space-y-3">
-                  {pwInfo && <p className="text-sm text-muted">{pwInfo}</p>}
-                  {pwError && <p role="alert" className="text-sm font-medium text-danger">{pwError}</p>}
-                  <Input label="Verification code" inputMode="numeric" value={pwCode} maxLength={pwCodeLength}
-                    onChange={(e) => setPwCode(e.target.value.replace(/\D/g, '').slice(0, pwCodeLength))} />
-                  <div className="flex flex-wrap gap-2">
-                    <Button onClick={verifyPwCode} loading={pwBusy}>Verify code</Button>
-                    <Button variant="secondary" disabled={pwCooldown > 0 || pwBusy} onClick={sendPwCode}>{pwCooldown > 0 ? `Send a new code in ${pwCooldown}s` : 'Send a new code'}</Button>
-                  </div>
-                </div>
-              )}
-              {pwStep === 'new' && (
-                <div className="mt-4 space-y-3">
-                  {pwError && <p role="alert" className="text-sm font-medium text-danger">{pwError}</p>}
-                  <PasswordField label="New password" id="account-new-password" autoComplete="new-password" value={pwNew} onChange={(e) => setPwNew(e.target.value)} showStrength />
-                  <PasswordField label="Confirm new password" id="account-confirm-password" autoComplete="new-password" value={pwConfirm} onChange={(e) => setPwConfirm(e.target.value)} />
-                  <Button onClick={applyNewPassword} loading={pwBusy} disabled={pwNew.length < 8 || pwNew !== pwConfirm}>Set new password</Button>
-                </div>
-              )}
-              {/* Q5 (Google-only "set password") is unanswered — no set-password
-                  flow is added here. */}
+              <div className="mt-4">
+                <Button onClick={() => router.push('/forgot-password')}>Change Password <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+                <p className="mt-2 text-xs text-muted">A code will be sent to {user.email}.</p>
+              </div>
             </Card>
             <Card className="acct-card p-6">
               <div className="flex items-center justify-between gap-2">
