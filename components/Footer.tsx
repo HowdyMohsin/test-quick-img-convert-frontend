@@ -9,7 +9,13 @@ export function Footer() {
   return <footer className="border-t border-line bg-soft/60">
     <Container className="grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
       <div>
-        <img src={brand.logo} alt={brand.name} className="h-8 w-auto" />
+        {/* Same dark-theme logo fix as the header (owner bug 2026-12-05
+            05:22): the name is real text (text-ink flips light/dark),
+            not the baked-in dark text of logo.svg. */}
+        <div className="flex items-center gap-2">
+          <img src={brand.logoMark} alt="" className="h-8 w-8 shrink-0" />
+          <span className="whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight text-ink">{brand.name}</span>
+        </div>
         <p className="mt-3 max-w-xs text-sm text-muted">{brand.tagline}</p>
       </div>
       <div>

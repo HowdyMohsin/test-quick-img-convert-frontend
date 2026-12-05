@@ -102,8 +102,17 @@ export function Header({ me, loaded, onSignOut }: { me: MeResponse | null; loade
 
   return <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur">
     <Container className="flex h-16 items-center gap-4">
-      <Link href="/" className="flex shrink-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
-        <img src={brand.logo} alt={`${brand.name} logo`} className="h-8 w-auto shrink-0" />
+      <Link href="/" aria-label={brand.name} className="flex shrink-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
+        {/* Logo: the bolt mark (logo-mark.svg, white bolt on indigo — the
+            same in both themes) + the name as REAL TEXT. The old
+            logo.svg baked the name in as SVG text with a hardcoded
+            fill="#0F172A" (near-black), and an <img> cannot inherit the
+            theme — so in dark theme the name was dark-on-dark and
+            invisible (owner bug 2026-12-05 05:22). text-ink is
+            #0F172A in light theme and #E2E8F0 in dark theme, so the
+            name is readable in both. */}
+        <img src={brand.logoMark} alt="" className="h-8 w-8 shrink-0" />
+        <span className="whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight text-ink">{brand.name}</span>
       </Link>
       <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
         <Link href="/#formats" className="rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Converters</Link>
