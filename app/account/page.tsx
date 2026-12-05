@@ -963,13 +963,13 @@ function AccountInner() {
                 </button>
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-xl font-bold text-ink">{user.display_name || 'Account'}</h2>
-                <p className="flex items-center gap-1.5 text-base text-muted">
-                  <Mail className="h-4 w-4 shrink-0" aria-hidden />
+                <h2 className="text-2xl font-bold text-ink">{user.display_name || 'Account'}</h2>
+                <p className="flex items-center gap-1.5 text-lg text-muted">
+                  <Mail className="h-[19px] w-[19px] shrink-0" aria-hidden />
                   <span className="truncate">{user.email}</span>
                 </p>
-                <p className="flex items-center gap-1.5 text-sm text-muted">
-                  <Calendar className="h-4 w-4 shrink-0" aria-hidden />
+                <p className="flex items-center gap-1.5 text-base text-muted">
+                  <Calendar className="h-[17px] w-[17px] shrink-0" aria-hidden />
                   Member since {fmtDate(user.created_at)}
                 </p>
               </div>
@@ -980,10 +980,9 @@ function AccountInner() {
                 <div className="flex shrink-0 items-center gap-2">
                   <Button className="acct-btn-grad" onClick={() => void savePendingAvatar()}
                     disabled={!pendingAvatarKey || pendingAvatarKey === user?.avatar_key || avatarSaving}>Save</Button>
-                  <button type="button" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel"
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <Button variant="secondary" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel" className="!px-3.5">
                     <X className="h-4 w-4" aria-hidden />
-                  </button>
+                  </Button>
                 </div>
               )}
               </div>
@@ -1593,10 +1592,9 @@ function AccountInner() {
                       <div className="flex items-center gap-2">
                         <Button className="acct-btn-grad" onClick={() => void savePendingAvatar()}
                           disabled={!pendingAvatarKey || pendingAvatarKey === user?.avatar_key || avatarSaving}>Save</Button>
-                        <button type="button" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel"
-                          className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <Button variant="secondary" onClick={closeAvatarPicker} aria-label="Cancel avatar change" title="Cancel" className="!px-3.5">
                           <X className="h-4 w-4" aria-hidden />
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       <Button className="acct-btn-grad" onClick={saveSettings}>Save Changes</Button>
