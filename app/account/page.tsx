@@ -53,6 +53,20 @@ const fmtDateTime = (v: unknown): string => {
   const d = new Date(v);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
+// Overview "Recent Conversions" date (reference collage, owner
+// 2026-12-06): "2 Dec, 2026 • 2:15 PM" — day-first with a bullet
+// separator. Used ONLY in the Overview list; fmtDateTime above stays
+// the shared format for the Conversions tab and Security tab.
+const fmtOverviewDate = (ms: number): string => {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  let h = d.getHours();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${d.getDate()} ${months[d.getMonth()]}, ${d.getFullYear()} • ${h}:${mm} ${ampm}`;
+};
 const textOf = (v: unknown): string => (typeof v === 'string' && v ? v : typeof v === 'number' ? String(v) : '—');
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
@@ -269,7 +283,7 @@ function HistoryThumb({ row, href, expired }: { row: HistoryRow; href: string; e
   }
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={href} alt="" loading="lazy" onError={() => setFailed(true)}
-    className="h-11 w-11 shrink-0 rounded-lg object-cover" />;
+    className="h-12 w-12 shrink-0 rounded-lg object-cover" />;
 }
 
 // History row actions (shared by the Overview "Recent Conversions" list
@@ -277,16 +291,24 @@ function HistoryThumb({ row, href, expired }: { row: HistoryRow; href: string; e
 // them — F3). Eye = preview in a modal, never a download. When the
 // download has expired there is no eye and no Download button, only the
 // "Download expired" state — exactly the same in both places.
-function HistoryRowActions({ row, expired, href, onPreview }: { row: HistoryRow; expired: boolean; href: string; onPreview: (row: HistoryRow) => void }) {
+// showPreview / downloadOutline (owner 2026-12-06, reference collage):
+// the Overview "Recent Conversions" rows have NO eye button and an
+// OUTLINED purple Download button, as in the reference. Both default
+// to the current behaviour, so the Conversions tab table is unchanged.
+function HistoryRowActions({ row, expired, href, onPreview, showPreview = true, downloadOutline = false }: { row: HistoryRow; expired: boolean; href: string; onPreview: (row: HistoryRow) => void; showPreview?: boolean; downloadOutline?: boolean }) {
   if (row.status !== 'done' || !row.id) return null;
   if (expired) return <span className="shrink-0 text-xs text-muted">Download expired</span>;
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      <button type="button" onClick={() => onPreview(row)} aria-label={`Preview ${row.fileName}`} title="Preview"
-        className="flex h-7 w-7 items-center justify-center rounded-card bg-soft text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-        <Eye className="h-4 w-4" aria-hidden />
-      </button>
-      <a href={href} className="acct-btn-grad inline-flex items-center gap-1 rounded-card px-3 py-1.5 text-xs font-semibold"><Download className="h-3.5 w-3.5" aria-hidden />Download</a>
+      {showPreview && (
+        <button type="button" onClick={() => onPreview(row)} aria-label={`Preview ${row.fileName}`} title="Preview"
+          className="flex h-7 w-7 items-center justify-center rounded-card bg-soft text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <Eye className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+      <a href={href} className={downloadOutline
+        ? 'inline-flex items-center gap-1 rounded-card border border-violet-500/60 bg-transparent px-3 py-1.5 text-xs font-semibold text-violet-600 hover:bg-violet-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-violet-300 dark:hover:bg-violet-500/10'
+        : 'acct-btn-grad inline-flex items-center gap-1 rounded-card px-3 py-1.5 text-xs font-semibold'}><Download className="h-3.5 w-3.5" aria-hidden />Download</a>
     </span>
   );
 }
@@ -315,7 +337,7 @@ function Donut({ pct, size = 148, stroke = 14, centerTop, centerBottom, legend, 
       <text x="50%" y="47%" textAnchor="middle" className={`fill-ink ${centerTopClass}`}>{centerTop}</text>
       <text x="50%" y="62%" textAnchor="middle" className="fill-muted text-[11px]">{centerBottom}</text>
     </svg>
-    {legend && <ul className="space-y-2 text-sm">
+    {legend && <ul className="min-w-0 flex-1 space-y-3 text-sm">
       {legend.map((l) => <li key={l.label} className="flex items-center gap-2">
         <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: l.dot }} />
         <span className="text-muted">{l.label}</span><strong className="ml-auto pl-4 text-ink">{l.value}</strong>
@@ -625,8 +647,6 @@ function AccountInner() {
   const unreadCount = notificationsLoaded
     ? notifications.filter((n: any) => n && !n.read).length
     : (me?.unread_notifications || 0);
-  const resetsIn = me?.usage?.resets_at ? Math.max(0, new Date(me.usage.resets_at).getTime() - Date.now()) : null;
-  const resetsText = resetsIn == null ? '' : `${Math.floor(resetsIn / 3600000)}h ${Math.floor((resetsIn % 3600000) / 60000)}m`;
   const planId = (user?.plan || 'free').toLowerCase();
   const planLabel = PLAN_LABELS[planId] || planId;
   const isHighestPlan = planId === HIGHEST_PLAN;
@@ -1079,7 +1099,7 @@ function AccountInner() {
                     reference shows a large crown image on the right, not
                     a lucide icon. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/crown-gold.png" alt="" className="h-28 w-28 shrink-0 object-contain sm:h-32 sm:w-32" />
+                <img src="/crown-gold.png" alt="" className="h-32 w-32 shrink-0 object-contain sm:h-36 sm:w-36" />
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 {!isHighestPlan && <Link href="/pricing" className="acct-btn-grad inline-flex min-h-[44px] items-center gap-1.5 rounded-card px-4 py-2 text-sm font-semibold">Manage Plan <ArrowRight className="h-4 w-4" aria-hidden /></Link>}
@@ -1108,8 +1128,7 @@ function AccountInner() {
                     { label: 'Used', value: `${usageWindow.used} conversions`, dot: '#3b82f6' },
                     { label: 'Remaining', value: `${Math.max(0, usageWindow.limit - usageWindow.used)} conversions`, dot: '#64748b' },
                   ]} />
-                <p className="mt-3 text-sm text-muted">{usageWindow.used} of {usageWindow.limit} used {usageWindow.label === 'today' ? 'today' : `in the ${usageWindow.label}`}{resetsText && usageRange === 'today' ? ` · resets in ${resetsText}` : ''}</p>
-                <div className="mt-4"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" /></div>
+                <div className="mt-5"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" /></div>
               </div>
             </Card>
           </div>
@@ -1142,9 +1161,9 @@ function AccountInner() {
                       <p className="truncate text-sm font-semibold text-ink">{h.fileName}</p>
                       <p className="text-xs text-muted">{h.from ? <FormatPair from={h.from} to={h.to} /> : h.pair}</p>
                     </div>
-                    <span className="hidden shrink-0 text-xs text-muted sm:block">{h.created}</span>
+                    <span className="hidden shrink-0 text-xs text-muted sm:block">{fmtOverviewDate(h.createdMs)}</span>
                     {h.status === 'done' && h.id ? (
-                      <HistoryRowActions row={h} expired={downloadExpired(h)} href={downloadHref(h)} onPreview={openPreview} />
+                      <HistoryRowActions row={h} expired={downloadExpired(h)} href={downloadHref(h)} onPreview={openPreview} showPreview={false} downloadOutline />
                     ) : (
                       <Badge tone="soft">{h.status || '—'}</Badge>
                     )}
@@ -1165,7 +1184,7 @@ function AccountInner() {
                   {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
                 </p>
                 <button type="button" onClick={() => setTab('security')}
-                  className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  className="inline-flex shrink-0 items-center gap-1 rounded-card border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   Manage Security <ArrowRight className="h-4 w-4" aria-hidden />
                 </button>
               </div>
@@ -1175,7 +1194,7 @@ function AccountInner() {
                 <Headphones className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
                 <h3 className="font-bold text-ink">Need Help?</h3>
               </div>
-              <p className="mt-2 text-sm text-muted">Our support team is here for you.</p>
+              <p className="mt-2 pl-7 text-sm text-muted">Our support team is here for you.</p>
             </Card>
           </div>
         </div>
