@@ -460,6 +460,7 @@ function AccountInner() {
   const [twoFaCode, setTwoFaCode] = useState('');
   const [twoFaBusy, setTwoFaBusy] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [twoFaError, setTwoFaError] = useState('');
 
   // Change password is NOT done inline in the Security tab (owner order
@@ -787,6 +788,14 @@ function AccountInner() {
     const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = 'quick-img-convert-recovery-codes.txt'; a.click(); URL.revokeObjectURL(url);
+  };
+
+  // Copy the recovery codes to the clipboard WITHOUT showing them on
+  // screen (owner order 2026-12-05 19:45): the codes are shown once,
+  // only as Download or Copy — never as visible text in the preview.
+  const copyRecoveryCodes = async () => {
+    if (!recoveryCodes) return;
+    try { await navigator.clipboard.writeText(recoveryCodes.join('\n')); setCopiedRecovery(true); setTimeout(() => setCopiedRecovery(false), 2000); } catch { setToast('Could not copy the codes. Download the file instead.'); }
   };
 
   // (Change password now navigates to the reset page — see the Password
@@ -1364,9 +1373,11 @@ function AccountInner() {
               {recoveryCodes && (
                 <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4 dark:bg-amber-950">
                   <p className="text-sm font-bold text-ink">Your recovery codes — save them now</p>
-                  <p className="mt-1 text-xs text-muted">Each code works once if you lose your authenticator. Download the file and keep it somewhere safe.</p>
-                  <ul className="mt-2 space-y-1 font-mono text-sm text-ink">{recoveryCodes.map((c) => <li key={c}>{c}</li>)}</ul>
-                  <Button variant="secondary" className="mt-3" onClick={downloadRecoveryCodes}>Download recovery codes (.txt)</Button>
+                  <p className="mt-1 text-xs text-muted">Your 3 recovery codes were generated once. They are not shown here — download the file or copy them, and keep them somewhere safe. Each code works once if you lose your authenticator.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={downloadRecoveryCodes}>Download recovery codes (.txt)</Button>
+                    <Button variant="secondary" onClick={copyRecoveryCodes}>{copiedRecovery ? 'Copied' : 'Copy recovery codes'}</Button>
+                  </div>
                 </div>
               )}
             </Card>
@@ -1529,7 +1540,7 @@ function AccountInner() {
                             {customAvatarTile}
                             {avatars?.map((a) => {
                                 const selected = user.avatar_key === a.key;
-                                const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
+                                const img = a.image_url ? `/api${a.image_url}` : null;
                                 return (
                                   <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
                                     disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
