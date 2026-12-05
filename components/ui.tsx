@@ -215,7 +215,7 @@ export function Tooltip({ label, children }: { label: string; children: React.Re
 // A null value renders an indeterminate bar (an animated segment, no
 // percentage): used while a job is queued/waiting, where no honest
 // percentage exists yet. Never show a made-up number.
-export function Progress({ value, max = 100, label }: { value: number | null; max?: number; label?: string }) {
+export function Progress({ value, max = 100, label, barClassName = 'bg-primary' }: { value: number | null; max?: number; label?: string; barClassName?: string }) {
   if (value == null) {
     return <div>
       {label && <div className="mb-1 text-xs text-muted"><span>{label}</span></div>}
@@ -228,7 +228,7 @@ export function Progress({ value, max = 100, label }: { value: number | null; ma
   return <div>
     {label && <div className="mb-1 flex justify-between text-xs text-muted"><span>{label}</span><span>{Math.round(pct)}%</span></div>}
     <div className="h-2 w-full overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+      <div className={`h-full rounded-full transition-all ${barClassName}`} style={{ width: `${pct}%` }} />
     </div>
   </div>;
 }

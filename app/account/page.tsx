@@ -257,6 +257,21 @@ function FileTile({ pair, from, to }: { pair?: string; from?: string; to?: strin
   return <span aria-hidden className="acct-file-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-[11px] font-extrabold tracking-wide">{ext}</span>;
 }
 
+// Recent Conversions thumbnail (owner 2026-12-06, reference collage):
+// the REAL converted file image — preview_url == download_url (same
+// signed URL, valid until expires_at) — with the format tile as the
+// fallback for expired / non-image / failed loads. The href + expired
+// flags come from the caller (same helpers as the Download button).
+function HistoryThumb({ row, href, expired }: { row: HistoryRow; href: string; expired: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (row.status !== 'done' || expired || !row.id || failed) {
+    return <FileTile pair={row.pair} from={row.from} to={row.to} />;
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={href} alt="" loading="lazy" onError={() => setFailed(true)}
+    className="h-11 w-11 shrink-0 rounded-lg object-cover" />;
+}
+
 // History row actions (shared by the Overview "Recent Conversions" list
 // and the Conversions tab table, so the expiry rule cannot drift between
 // them — F3). Eye = preview in a modal, never a download. When the
@@ -271,22 +286,33 @@ function HistoryRowActions({ row, expired, href, onPreview }: { row: HistoryRow;
         className="flex h-7 w-7 items-center justify-center rounded-card bg-soft text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <Eye className="h-4 w-4" aria-hidden />
       </button>
-      <a href={href} className="acct-btn-grad rounded-card px-3 py-1.5 text-xs font-semibold">Download</a>
+      <a href={href} className="acct-btn-grad inline-flex items-center gap-1 rounded-card px-3 py-1.5 text-xs font-semibold"><Download className="h-3.5 w-3.5" aria-hidden />Download</a>
     </span>
   );
 }
 
 // ---- Small SVG charts (the site uses no chart library; these are pure SVG) ----
-function Donut({ pct, size = 148, stroke = 14, centerTop, centerBottom, legend }: { pct: number; size?: number; stroke?: number; centerTop: string; centerBottom: string; legend?: { label: string; value: string; dot: string }[] }) {
+// gradient = the reference's BLUE gradient ring (Usage Overview);
+// otherwise the solid primary ring. centerTopClass sizes the centre %
+// (the Usage Overview % is larger than the Popular Formats %).
+function Donut({ pct, size = 148, stroke = 14, centerTop, centerBottom, legend, gradient = false, centerTopClass = 'text-xl font-extrabold' }: {
+  pct: number; size?: number; stroke?: number; centerTop: string; centerBottom: string;
+  legend?: { label: string; value: string; dot: string }[]; gradient?: boolean; centerTopClass?: string;
+}) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const p = clampPct(pct);
   return <div className="flex flex-wrap items-center gap-5">
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${p}% used`}>
+      {gradient && <defs><linearGradient id="donut-blue-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#3b82f6" />
+        <stop offset="100%" stopColor="#38bdf8" />
+      </linearGradient></defs>}
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-soft" />
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round"
-        className="stroke-primary" strokeDasharray={`${(p / 100) * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      <text x="50%" y="47%" textAnchor="middle" className="fill-ink text-xl font-extrabold">{centerTop}</text>
+        stroke={gradient ? 'url(#donut-blue-grad)' : undefined}
+        className={gradient ? undefined : 'stroke-primary'} strokeDasharray={`${(p / 100) * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      <text x="50%" y="47%" textAnchor="middle" className={`fill-ink ${centerTopClass}`}>{centerTop}</text>
       <text x="50%" y="62%" textAnchor="middle" className="fill-muted text-[11px]">{centerBottom}</text>
     </svg>
     {legend && <ul className="space-y-2 text-sm">
@@ -411,6 +437,10 @@ function AccountInner() {
   const [historyPages, setHistoryPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState('all');
   const [rangeFilter, setRangeFilter] = useState('30');
+  // Usage Overview range (owner 2026-12-06, reference collage): the
+  // "Last 30 Days" selector on the Overview Usage card. Default '30'
+  // matches the design.
+  const [usageRange, setUsageRange] = useState<'7' | '30' | 'today'>('30');
   const [historyPageLoading, setHistoryPageLoading] = useState(false);
 
   // Eye preview: which history row is open in the preview modal, and
@@ -602,7 +632,22 @@ function AccountInner() {
   const isHighestPlan = planId === HIGHEST_PLAN;
   const dailyLimit = me?.usage?.limit ?? (planId === 'pro' ? 2000 : planId === 'basic' ? 100 : 25);
   const usedToday = me?.usage?.used ?? 0;
-  const usedPct = dailyLimit > 0 ? (usedToday / dailyLimit) * 100 : 0;
+
+  // Usage Overview window (owner 2026-12-06, reference collage): the
+  // range selector drives the donut + legend + progress bar. 'today'
+  // uses the authoritative /v1/me usage; '7'/'30' count conversions
+  // in that window from the loaded history rows (the history load is
+  // capped at 100 rows, so a very heavy user undercounts — the same
+  // cap the Usage Stats tab already has). The limit scales with the
+  // window: N days x the daily plan limit.
+  const usageWindow = useMemo(() => {
+    if (usageRange === 'today') return { used: usedToday, limit: dailyLimit, days: 1, label: 'today' };
+    const days = usageRange === '7' ? 7 : 30;
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const used = history.filter((h) => h.createdMs >= cutoff).length;
+    return { used, limit: days * dailyLimit, days, label: `last ${days} days` };
+  }, [usageRange, history, usedToday, dailyLimit]);
+  const usagePct = usageWindow.limit > 0 ? (usageWindow.used / usageWindow.limit) * 100 : 0;
 
   // --- derived stats (all from OUR history, in conversion counts / MB) ---
   const stats = useMemo(() => {
@@ -834,6 +879,10 @@ function AccountInner() {
     planId === 'pro' ? 'Priority conversions' : planId === 'basic' ? 'No ads' : 'Ads supported',
     planId !== 'free' ? 'No ads' : 'Free plan',
   ];
+  // Your Plan card description (reference collage, owner 2026-12-06):
+  // the reference's line, filled with the REAL plan limit — never the
+  // mockup's "unlimited".
+  const planDesc = `Unlock premium features and enjoy ${dailyLimit} conversions per day${planId !== 'free' ? ' with no ads' : ''}.`;
   const currentSession = sessions.find((s: any) => s.current);
   const loginActivity = sessionsLoaded ? sessions : [];
   const notifCounts: Record<string, number> = {};
@@ -1006,71 +1055,94 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Row 2 — Your Plan + Usage Overview, equal halves (reference
-              grid: repeat(2, minmax(0,1fr))). */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          {/* Row 2 — Your Plan + Usage Overview (reference collage,
+              owner 2026-12-06: exact same design as the image). Your
+              Plan is wider (1.2fr) than Usage Overview (1fr). The plan
+              card keeps the purple gradient; the usage card is the flat
+              dark navy of the reference. Data is REAL (owner's plan +
+              conversion usage) — never the mockup's "Pro Plan" / GB. */}
+          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
             <Card className="acct-plan p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <IconChip tone="amber" size={36} iconSize={18}><Crown className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  <Crown className="h-5 w-5 text-amber-400" aria-hidden />
                   <h3 className="font-bold text-ink">Your Plan</h3>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-xl font-extrabold text-ink">{planLabel} Plan</span>
-                  <Badge tone="success">Active</Badge>
-                </div>
-                <p className="mt-1 text-sm text-muted">{dailyLimit} conversions per day{planId !== 'free' ? ' · no ads' : ''}.</p>
+                <span className="rounded-full bg-green-500 px-2.5 py-1 text-xs font-bold text-white">Active</span>
               </div>
-              <IconChip tone="amber" size={72} iconSize={40} className="hidden rounded-2xl sm:flex"><Crown className="h-10 w-10" aria-hidden /></IconChip>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {!isHighestPlan && <Link href="/pricing" className="acct-btn-grad rounded-card px-4 py-2 text-sm font-semibold">Manage Plan</Link>}
-              {isHighestPlan && <span className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-muted">Highest plan</span>}
-              <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
-            </div>
-          </Card>
-            <Card className="acct-card p-6">
-              <div className="flex items-center gap-2.5">
-                <IconChip size={36} iconSize={18}><BarChart3 className="h-[18px] w-[18px]" aria-hidden /></IconChip>
-                <h3 className="font-bold text-ink">Usage Overview</h3>
+              <div className="mt-3 flex items-center gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[28px] font-extrabold leading-tight text-ink">{planLabel} Plan</p>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-violet-100/85">{planDesc}</p>
+                </div>
+                {/* Gold 3D crown image (generated, transparent PNG) — the
+                    reference shows a large crown image on the right, not
+                    a lucide icon. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/crown-gold.png" alt="" className="h-28 w-28 shrink-0 object-contain sm:h-32 sm:w-32" />
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {!isHighestPlan && <Link href="/pricing" className="acct-btn-grad inline-flex min-h-[44px] items-center gap-1.5 rounded-card px-4 py-2 text-sm font-semibold">Manage Plan <ArrowRight className="h-4 w-4" aria-hidden /></Link>}
+                {isHighestPlan && <span className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-muted">Highest plan</span>}
+                <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
+              </div>
+            </Card>
+            <Card className="acct-ov p-6">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
+                  <h3 className="font-bold text-ink">Usage Overview</h3>
+                </div>
+                <select value={usageRange} onChange={(e) => setUsageRange(e.target.value as '7' | '30' | 'today')} aria-label="Usage range"
+                  className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  <option value="30">Last 30 Days</option>
+                  <option value="7">Last 7 Days</option>
+                  <option value="today">Today</option>
+                </select>
               </div>
               <div className="mt-4">
-                <Donut pct={usedPct} centerTop={`${clampPct(usedPct)}%`} centerBottom="of daily limit"
+                <Donut pct={usagePct} size={150} gradient centerTop={`${clampPct(usagePct)}%`}
+                  centerTopClass="text-2xl font-extrabold"
+                  centerBottom={usageRange === 'today' ? 'of daily limit' : `of ${usageWindow.limit} total`}
                   legend={[
-                    { label: 'Used', value: `${usedToday} conversions`, dot: '#4F46E5' },
-                    { label: 'Remaining', value: `${Math.max(0, dailyLimit - usedToday)} conversions`, dot: '#E2E8F0' },
+                    { label: 'Used', value: `${usageWindow.used} conversions`, dot: '#3b82f6' },
+                    { label: 'Remaining', value: `${Math.max(0, usageWindow.limit - usageWindow.used)} conversions`, dot: '#64748b' },
                   ]} />
-                <p className="mt-3 text-sm text-muted">{usedToday} of {dailyLimit} used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
-                <div className="mt-4"><Progress value={usedToday} max={dailyLimit} label="" /></div>
+                <p className="mt-3 text-sm text-muted">{usageWindow.used} of {usageWindow.limit} used {usageWindow.label === 'today' ? 'today' : `in the ${usageWindow.label}`}{resetsText && usageRange === 'today' ? ` · resets in ${resetsText}` : ''}</p>
+                <div className="mt-4"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" /></div>
               </div>
             </Card>
           </div>
           {/* Row 3 — Recent Conversions + a right column stacking Account
-              Security and Need Help? (reference grid: 1.05fr / .95fr, right
-              column align-content:start). */}
-          <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-            <Card className="acct-card p-6">
+              Security and Need Help? (reference collage, owner 2026-12-06:
+              exact same design as the image). Recent is wider (1.2fr).
+              Rows use REAL thumbnail images of the converted files. */}
+          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+            <Card className="acct-ov p-6">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <IconChip size={36} iconSize={18}><History className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <div className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
                 <h3 className="font-bold text-ink">Recent Conversions</h3>
               </div>
-              <Button variant="ghost" onClick={() => setTab('conversions')}>View All <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+              <button type="button" onClick={() => setTab('conversions')}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-blue-400 dark:hover:text-blue-300">
+                View All <ArrowRight className="h-4 w-4" aria-hidden />
+              </button>
             </div>
             {historyError ? (
               <p className="mt-3 text-sm text-muted">Could not load your conversions — check your connection and try again.</p>
             ) : history.length === 0 ? (
               <p className="mt-3 text-sm text-muted">No conversions yet. Convert a file and it will show up here.</p>
             ) : (
-              <ul className="mt-3 space-y-3">
-                {history.slice(0, 5).map((h) => (
+              <ul className="mt-4 space-y-4">
+                {history.slice(0, 3).map((h) => (
                   <li key={h.id} className="flex items-center gap-3">
-                    <FileTile pair={h.pair} from={h.from} to={h.to} />
+                    <HistoryThumb row={h} href={downloadHref(h)} expired={downloadExpired(h)} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">{h.fileName}</p>
-                      <p className="text-xs text-muted">{h.from ? <FormatPair from={h.from} to={h.to} /> : h.pair} · {h.created}</p>
+                      <p className="text-xs text-muted">{h.from ? <FormatPair from={h.from} to={h.to} /> : h.pair}</p>
                     </div>
+                    <span className="hidden shrink-0 text-xs text-muted sm:block">{h.created}</span>
                     {h.status === 'done' && h.id ? (
                       <HistoryRowActions row={h} expired={downloadExpired(h)} href={downloadHref(h)} onPreview={openPreview} />
                     ) : (
@@ -1082,27 +1154,28 @@ function AccountInner() {
             )}
           </Card>
           <div className="grid content-start gap-4">
-            <Card className="acct-card p-6">
-              <div className="flex items-center gap-2.5">
-                <IconChip tone="green" size={36} iconSize={18}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+            <Card className="acct-ov p-6">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-blue-500 dark:text-blue-400" aria-hidden />
                 <h3 className="font-bold text-ink">Account Security</h3>
               </div>
-              <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-                <span>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-green-600 dark:text-green-400">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
                   {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
-                  {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
-                </span>
-              </p>
-              <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+                </p>
+                <button type="button" onClick={() => setTab('security')}
+                  className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  Manage Security <ArrowRight className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
             </Card>
-            <Card className="acct-card p-6">
-              <div className="flex items-center gap-2.5">
-                <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+            <Card className="acct-ov p-6">
+              <div className="flex items-center gap-2">
+                <Headphones className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
                 <h3 className="font-bold text-ink">Need Help?</h3>
               </div>
-              <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
-              <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+              <p className="mt-2 text-sm text-muted">Our support team is here for you.</p>
             </Card>
           </div>
         </div>

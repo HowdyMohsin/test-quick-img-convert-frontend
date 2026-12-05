@@ -179,6 +179,13 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
   border: 1px solid #ddd6fe;
 }
+/* Overview rows 2/3 cards (reference collage, owner 2026-12-06): flat
+   dark navy in dark theme — less violet than .acct-card, matching the
+   reference's navy cards — and a clean light surface in light theme. */
+.acct-ov {
+  background: linear-gradient(135deg, #ffffff 0%, #f8f7ff 100%);
+  border-color: #e5e0fa;
+}
 /* Gradient icon chips / tiles / buttons: the same vivid violet gradient
    in both themes, always with white content, so icons stay prominent. */
 .acct-chip {
@@ -244,5 +251,9 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
   .acct-stat {
     background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
     border-color: rgba(139, 92, 246, 0.35);
+  }
+  .acct-ov {
+    background: linear-gradient(135deg, #141a3d 0%, #181f45 100%);
+    border-color: rgba(129, 140, 248, 0.22);
   }
 }
