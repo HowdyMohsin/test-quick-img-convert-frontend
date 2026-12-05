@@ -110,11 +110,14 @@ export function EmptyState({ title, body, action }: { title: string; body?: stri
 }
 
 // ---- Tabs ----
-export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
+// Account design (owner 2026-12-05 05:11): tabs carry a Lucide icon and
+// the active tab is a purple gradient pill (reference collage), in both
+// themes — the gradient + white text reads on light and dark alike.
+export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string; icon?: React.ReactNode }[]; value: string; onChange: (id: string) => void }) {
   return <div role="tablist" aria-label="Sections" className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1">
     {tabs.map((t) => (
       <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-        className={`min-h-[40px] whitespace-nowrap rounded-lg px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${value === t.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{t.label}</button>
+        className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${value === t.id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/30' : 'text-muted hover:text-ink'}`}>{t.icon}{t.label}</button>
     ))}
   </div>;
 }

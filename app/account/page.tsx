@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, Pencil, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { BarChart3, Bell, BookOpen, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, toCodeLength,
   type AvatarOption, type MeResponse,
@@ -12,8 +12,13 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // ---------------------------------------------------------------------------
 // Account page — 8 tabs, TOP tab navigation (final design, 2026-12-05).
-// Colours: only the site's own tokens (primary / ink / muted / surface /
-// soft / line). Data is OURS and in CONVERSION COUNTS vs the daily plan
+// Colours: the site's own tokens (primary / ink / muted / surface /
+// soft / line) for text and borders, PLUS the reference's purple/violet
+// gradients and neon accents on the account page — the owner explicitly
+// ordered the reference gradients on 2026-12-05 05:11, and on 05:14
+// ordered them in BOTH light and dark themes (see .acct-* in
+// app/globals.css: light = soft violet gradients, dark = the deep
+// violet/indigo of the reference). Data is OURS and in CONVERSION COUNTS vs the daily plan
 // limit (free 25, basic 100, pro 2000). There is no storage quota — no GB
 // storage limit is shown anywhere. "Data Processed" is in MB, never GB.
 // NO "Verified" badge on the frontend (owner rule): verification status
@@ -21,14 +26,14 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 // ---------------------------------------------------------------------------
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'conversions', label: 'Conversions' },
-  { id: 'plan', label: 'Plan & Billing' },
-  { id: 'usage', label: 'Usage Stats' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'security', label: 'Security' },
-  { id: 'profile', label: 'Profile' },
-  { id: 'help', label: 'Help & Support' },
+  { id: 'overview', label: 'Overview', icon: <Home className="h-4 w-4" aria-hidden /> },
+  { id: 'conversions', label: 'Conversions', icon: <History className="h-4 w-4" aria-hidden /> },
+  { id: 'plan', label: 'Plan & Billing', icon: <LayoutGrid className="h-4 w-4" aria-hidden /> },
+  { id: 'usage', label: 'Usage Stats', icon: <BarChart3 className="h-4 w-4" aria-hidden /> },
+  { id: 'notifications', label: 'Notifications', icon: <Bell className="h-4 w-4" aria-hidden /> },
+  { id: 'security', label: 'Security', icon: <ShieldCheck className="h-4 w-4" aria-hidden /> },
+  { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" aria-hidden /> },
+  { id: 'help', label: 'Help & Support', icon: <Headphones className="h-4 w-4" aria-hidden /> },
 ];
 const VALID_TABS = new Set(TABS.map((t) => t.id));
 // Highest plan id: no Upgrade button is shown for it (F6).
@@ -198,10 +203,27 @@ function AvatarCropEditor({ src, saving, onCancel, onSave }: {
   </div>;
 }
 
-// File thumbnail: a small format tile (no new images — the tile is text).
+// Design fidelity (owner 2026-12-05 05:11 + 05:14): the reference uses
+// illustrated/image icons throughout, set in gradient chips — never
+// plain text or emoji. Lucide icons in a violet/amber/green/blue
+// gradient chip are the site's icon system; the gradient + white icon
+// reads identically in the light and dark themes.
+function IconChip({ children, tone = 'violet', size = 40, iconSize = 20, className = '' }: {
+  children: React.ReactNode; tone?: 'violet' | 'amber' | 'green' | 'blue'; size?: number; iconSize?: number; className?: string;
+}) {
+  const toneClass = tone === 'amber' ? 'acct-chip-amber' : tone === 'green' ? 'acct-chip-green' : tone === 'blue' ? 'acct-chip-blue' : 'acct-chip';
+  return <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-xl ${toneClass} ${className}`}
+    style={{ width: size, height: size }}>
+    <span className="flex items-center justify-center" style={{ width: iconSize, height: iconSize }}>{children}</span>
+  </span>;
+}
+
+// File thumbnail: a small format tile (no new images — the tile is a
+// gradient chip with the format text, matching the reference's
+// illustrated thumbnails in style).
 function FileTile({ pair, from, to }: { pair?: string; from?: string; to?: string }) {
   const ext = (to || pair?.split('-to-')?.[1] || from || '?').toUpperCase().slice(0, 4);
-  return <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-soft text-[11px] font-extrabold tracking-wide text-primary">{ext}</span>;
+  return <span aria-hidden className="acct-file-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-[11px] font-extrabold tracking-wide">{ext}</span>;
 }
 
 // History row actions (shared by the Overview "Recent Conversions" list
@@ -218,7 +240,7 @@ function HistoryRowActions({ row, expired, href, onPreview }: { row: HistoryRow;
         className="flex h-7 w-7 items-center justify-center rounded-card bg-soft text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         <Eye className="h-4 w-4" aria-hidden />
       </button>
-      <a href={href} className="rounded-card bg-primary px-3 py-1.5 text-xs font-semibold text-white">Download</a>
+      <a href={href} className="acct-btn-grad rounded-card px-3 py-1.5 text-xs font-semibold">Download</a>
     </span>
   );
 }
@@ -264,7 +286,7 @@ function BarChart({ values, labels }: { values: number[]; labels: string[] }) {
   return <div className="flex items-end gap-2" role="img" aria-label="Activity chart" style={{ height: 120 }}>
     {values.map((v, i) => (
       <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
-        <div className="w-full max-w-10 rounded-t-md bg-primary/80" style={{ height: Math.max(4, (v / max) * 88) }} title={`${labels[i]}: ${v}`} />
+        <div className="w-full max-w-10 rounded-t-md bg-gradient-to-t from-indigo-600 to-violet-400" style={{ height: Math.max(4, (v / max) * 88) }} title={`${labels[i]}: ${v}`} />
         <span className="text-[11px] text-muted">{labels[i]}</span>
       </div>
     ))}
@@ -287,12 +309,21 @@ function notifCategory(n: any): string {
   return 'all';
 }
 const NOTIF_FILTERS = [
-  { id: 'all', label: 'All Notifications' },
-  { id: 'conversion', label: 'Conversion Alerts' },
-  { id: 'plan', label: 'Plan & Billing' },
-  { id: 'security', label: 'Security Alerts' },
-  { id: 'news', label: 'News & Updates' },
+  { id: 'all', label: 'All Notifications', icon: <Bell className="h-4 w-4" aria-hidden /> },
+  { id: 'conversion', label: 'Conversion Alerts', icon: <RefreshCw className="h-4 w-4" aria-hidden /> },
+  { id: 'plan', label: 'Plan & Billing', icon: <Crown className="h-4 w-4" aria-hidden /> },
+  { id: 'security', label: 'Security Alerts', icon: <ShieldCheck className="h-4 w-4" aria-hidden /> },
+  { id: 'news', label: 'News & Updates', icon: <Newspaper className="h-4 w-4" aria-hidden /> },
 ];
+// Reference notification rows carry a gradient icon chip (bell / crown /
+// shield) per category — the same chip style as the rest of the page.
+function notifChip(category: string) {
+  if (category === 'plan') return <IconChip tone="amber" size={40} iconSize={20}><Crown className="h-5 w-5" aria-hidden /></IconChip>;
+  if (category === 'security') return <IconChip tone="blue" size={40} iconSize={20}><ShieldCheck className="h-5 w-5" aria-hidden /></IconChip>;
+  if (category === 'news') return <IconChip tone="green" size={40} iconSize={20}><Newspaper className="h-5 w-5" aria-hidden /></IconChip>;
+  if (category === 'conversion') return <IconChip size={40} iconSize={20}><RefreshCw className="h-5 w-5" aria-hidden /></IconChip>;
+  return <IconChip size={40} iconSize={20}><Bell className="h-5 w-5" aria-hidden /></IconChip>;
+}
 
 type HistoryRow = {
   id: string; fileName: string; pair: string; from: string; to: string; status: string;
@@ -824,7 +855,7 @@ function AccountInner() {
     <div className="mt-6">
       {tab === 'overview' && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="p-6 lg:col-span-2">
+          <Card className="acct-hero p-6 lg:col-span-2">
             <div className="flex flex-wrap items-center gap-4">
               <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={72} />
               <div className="min-w-0 flex-1">
@@ -835,22 +866,28 @@ function AccountInner() {
               <Button variant="secondary" onClick={() => setTab('profile')}>Edit Profile</Button>
             </div>
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-card bg-soft p-4">
-                <p className="text-2xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
+              <div className="acct-stat rounded-xl p-4 text-center">
+                <IconChip size={40} iconSize={20} className="mx-auto"><RefreshCw className="h-5 w-5" aria-hidden /></IconChip>
+                <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
                 <p className="text-xs font-semibold text-muted">Total Conversions</p>
               </div>
-              <div className="rounded-card bg-soft p-4">
-                <p className="text-2xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
+              <div className="acct-stat rounded-xl p-4 text-center">
+                <IconChip tone="blue" size={40} iconSize={20} className="mx-auto"><Download className="h-5 w-5" aria-hidden /></IconChip>
+                <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
                 <p className="text-xs font-semibold text-muted">Data Processed</p>
               </div>
-              <div className="rounded-card bg-soft p-4">
-                <p className="text-2xl font-extrabold text-ink">{planLabel} Plan</p>
+              <div className="acct-stat rounded-xl p-4 text-center">
+                <IconChip tone="amber" size={40} iconSize={20} className="mx-auto"><Crown className="h-5 w-5" aria-hidden /></IconChip>
+                <p className="mt-2 text-2xl font-extrabold text-ink">{planLabel} Plan</p>
                 <p className="text-xs font-semibold text-muted"><Badge tone="success">Active</Badge></p>
               </div>
             </div>
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Usage Overview</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip size={36} iconSize={18}><BarChart3 className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Usage Overview</h3>
+            </div>
             <div className="mt-4">
               <Donut pct={usedPct} centerTop={`${clampPct(usedPct)}%`} centerBottom="of daily limit"
                 legend={[
@@ -861,30 +898,47 @@ function AccountInner() {
               <div className="mt-4"><Progress value={usedToday} max={dailyLimit} label="" /></div>
             </div>
           </Card>
-          <Card className="p-6 lg:col-span-2">
-            <h3 className="font-bold text-ink">Your Plan</h3>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-xl font-extrabold text-ink">{planLabel} Plan</span>
-              <Badge tone="success">Active</Badge>
+          <Card className="acct-plan p-6 lg:col-span-2">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5">
+                  <IconChip tone="amber" size={36} iconSize={18}><Crown className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                  <h3 className="font-bold text-ink">Your Plan</h3>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xl font-extrabold text-ink">{planLabel} Plan</span>
+                  <Badge tone="success">Active</Badge>
+                </div>
+                <p className="mt-1 text-sm text-muted">{dailyLimit} conversions per day{planId !== 'free' ? ' · no ads' : ''}.</p>
+              </div>
+              <IconChip tone="amber" size={72} iconSize={40} className="hidden rounded-2xl sm:flex"><Crown className="h-10 w-10" aria-hidden /></IconChip>
             </div>
-            <p className="mt-1 text-sm text-muted">{dailyLimit} conversions per day{planId !== 'free' ? ' · no ads' : ''}.</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              {!isHighestPlan && <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Manage Plan</Link>}
+              {!isHighestPlan && <Link href="/pricing" className="acct-btn-grad rounded-card px-4 py-2 text-sm font-semibold">Manage Plan</Link>}
               {isHighestPlan && <span className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-muted">Highest plan</span>}
               <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
             </div>
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Account Security</h3>
-            <p className="mt-2 text-sm text-muted">
-              {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
-              {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip tone="green" size={36} iconSize={18}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Account Security</h3>
+            </div>
+            <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+              <span>
+                {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
+                {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
+              </span>
             </p>
             <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security →</Button>
           </Card>
-          <Card className="p-6 lg:col-span-2">
+          <Card className="acct-card p-6 lg:col-span-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-ink">Recent Conversions</h3>
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><History className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Recent Conversions</h3>
+              </div>
               <Button variant="ghost" onClick={() => setTab('conversions')}>View All →</Button>
             </div>
             {historyError ? (
@@ -910,8 +964,11 @@ function AccountInner() {
               </ul>
             )}
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Need Help?</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Need Help?</h3>
+            </div>
             <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
             <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support →</Button>
           </Card>
@@ -919,11 +976,14 @@ function AccountInner() {
       )}
 
       {tab === 'conversions' && (
-        <Card className="p-6">
+        <Card className="acct-card p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-ink">Conversion History</h2>
-              <p className="text-sm text-muted">Track all your conversions and download files.</p>
+            <div className="flex items-center gap-3">
+              <IconChip size={40} iconSize={20}><FileText className="h-5 w-5" aria-hidden /></IconChip>
+              <div>
+                <h2 className="text-lg font-bold text-ink">Conversion History</h2>
+                <p className="text-sm text-muted">Track all your conversions and download files.</p>
+              </div>
             </div>
             <Select label="" value={rangeFilter} onChange={(e) => setRangeFilter(e.target.value)}>
               <option value="30">Last 30 Days</option>
@@ -991,9 +1051,12 @@ function AccountInner() {
 
       {tab === 'plan' && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="p-6">
+          <Card className="acct-plan p-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-ink">Current Plan: {planLabel} Plan</h3>
+              <div className="flex items-center gap-2.5">
+                <IconChip tone="amber" size={36} iconSize={18}><Crown className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Current Plan: {planLabel} Plan</h3>
+              </div>
               <Badge tone="success">Active</Badge>
             </div>
             <p className="mt-1 text-sm text-muted">
@@ -1001,10 +1064,10 @@ function AccountInner() {
               {me?.subscription?.current_period_end ? ` · next billing ${fmtDate(me.subscription.current_period_end)}` : ''}
             </p>
             <ul className="mt-4 space-y-2 text-sm text-muted">
-              {planFeatures.map((f) => <li key={f} className="flex items-center gap-2"><span aria-hidden className="text-success">✓</span>{f}</li>)}
+              {planFeatures.map((f) => <li key={f} className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />{f}</li>)}
             </ul>
             <div className="mt-5 flex flex-wrap gap-2">
-              {!isHighestPlan && <Link href="/pricing" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Upgrade Plan</Link>}
+              {!isHighestPlan && <Link href="/pricing" className="acct-btn-grad rounded-card px-4 py-2 text-sm font-semibold">Upgrade Plan</Link>}
               <Link href="/pricing" className="rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Change Plan</Link>
               {me?.subscription?.status === 'active' && !me.subscription.cancel_at_period_end && (
                 <Button variant="secondary" onClick={() => setCancelConfirm(true)}>Cancel subscription</Button>
@@ -1012,8 +1075,11 @@ function AccountInner() {
             </div>
             {me?.subscription?.cancel_at_period_end && <p className="mt-3 text-sm font-semibold text-warn">Cancels at period end.</p>}
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Payment History</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip size={36} iconSize={18}><CreditCard className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Payment History</h3>
+            </div>
             {paymentsError ? (
               <p className="mt-2 text-sm text-muted">Could not load your payment history — check your connection and try again.</p>
             ) : payments.length === 0 && pendingReqs.length === 0 ? (
@@ -1049,8 +1115,11 @@ function AccountInner() {
               </div>
             )}
           </Card>
-          <Card className="p-6 lg:col-span-2">
-            <h3 className="font-bold text-ink">Payment Methods</h3>
+          <Card className="acct-card p-6 lg:col-span-2">
+            <div className="flex items-center gap-2.5">
+              <IconChip tone="blue" size={36} iconSize={18}><CreditCard className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Payment Methods</h3>
+            </div>
             <p className="mt-1 text-sm text-muted">
               We do not store cards. Payments are manual — JazzCash, EasyPaisa, local bank transfer or USDT — plus Paddle and Lemon Squeezy at checkout. Your payment requests and their status are listed above.
             </p>
@@ -1074,22 +1143,31 @@ function AccountInner() {
           ) : (
             <>
               <div className="grid gap-4 lg:grid-cols-3">
-                <Card className="p-6">
-                  <h3 className="font-bold text-ink">Total Converting</h3>
+                <Card className="acct-stat p-6">
+                  <div className="flex items-center gap-2.5">
+                    <IconChip size={36} iconSize={18}><RefreshCw className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                    <h3 className="font-bold text-ink">Total Converting</h3>
+                  </div>
                   <p className="mt-1 text-3xl font-extrabold text-ink">{stats.total}</p>
                   <p className="text-xs text-muted">conversions · {stats.doneCount} completed</p>
                   <div className="mt-4"><LineChart points={stats.perDay} /></div>
                   <p className="mt-2 flex justify-between text-[11px] text-muted"><span>{stats.dayLabels[0]}</span><span>{stats.dayLabels[stats.dayLabels.length - 1]}</span></p>
                 </Card>
-                <Card className="p-6">
-                  <h3 className="font-bold text-ink">Data Processed</h3>
+                <Card className="acct-stat p-6">
+                  <div className="flex items-center gap-2.5">
+                    <IconChip tone="blue" size={36} iconSize={18}><Download className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                    <h3 className="font-bold text-ink">Data Processed</h3>
+                  </div>
                   <p className="mt-1 text-3xl font-extrabold text-ink">{formatMB(stats.dataBytes)}</p>
                   <p className="text-xs text-muted">in MB — not GB</p>
                   <div className="mt-4"><LineChart points={stats.mbPerDay} color="#0891B2" /></div>
                   <p className="mt-2 flex justify-between text-[11px] text-muted"><span>{stats.dayLabels[0]}</span><span>{stats.dayLabels[stats.dayLabels.length - 1]}</span></p>
                 </Card>
-                <Card className="p-6">
-                  <h3 className="font-bold text-ink">Popular Formats</h3>
+                <Card className="acct-stat p-6">
+                  <div className="flex items-center gap-2.5">
+                    <IconChip tone="amber" size={36} iconSize={18}><PieChart className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                    <h3 className="font-bold text-ink">Popular Formats</h3>
+                  </div>
                   {stats.popular.length === 0 ? (
                     <p className="mt-3 text-sm text-muted">No conversions yet.</p>
                   ) : (
@@ -1100,8 +1178,11 @@ function AccountInner() {
                   )}
                 </Card>
               </div>
-              <Card className="p-6">
-                <h3 className="font-bold text-ink">Activity Overview</h3>
+              <Card className="acct-card p-6">
+                <div className="flex items-center gap-2.5">
+                  <IconChip size={36} iconSize={18}><BarChart3 className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                  <h3 className="font-bold text-ink">Activity Overview</h3>
+                </div>
                 <p className="text-xs text-muted">Conversions by day of the week</p>
                 <div className="mt-4"><BarChart values={stats.perWeekday} labels={stats.weekDays} /></div>
               </Card>
@@ -1117,18 +1198,19 @@ function AccountInner() {
               <h2 className="text-lg font-bold text-ink">Notifications</h2>
               <p className="text-sm text-muted">Manage your notifications and alerts.</p>
             </div>
-            {unreadCount > 0 && <Button variant="secondary" onClick={markAllRead}>Mark All as Read</Button>}
+            {unreadCount > 0 && <Button variant="secondary" className="acct-btn-grad" onClick={markAllRead}>Mark All as Read</Button>}
           </div>
           <div className="mt-5 grid gap-4 lg:grid-cols-[240px_1fr]">
             <div className="flex gap-1 overflow-x-auto rounded-card bg-soft p-1 lg:flex-col">
               {NOTIF_FILTERS.map((f) => (
                 <button key={f.id} onClick={() => setNotifFilter(f.id)} aria-pressed={notifFilter === f.id}
-                  className={`min-h-[44px] whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${notifFilter === f.id ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
+                  className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${notifFilter === f.id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/30' : 'text-muted hover:text-ink'}`}>
+                  {f.icon}
                   {f.label}{f.id !== 'all' && notifCounts[f.id] ? ` (${notifCounts[f.id]})` : f.id === 'all' && notifications.length ? ` (${notifications.length})` : ''}
                 </button>
               ))}
             </div>
-            <Card className="p-6">
+            <Card className="acct-card p-6">
               {notificationsError && notifications.length === 0 ? (
                 <p className="text-sm text-muted">Could not load your notifications — check your connection and try again.</p>
               ) : filteredNotifs.length === 0 ? (
@@ -1136,20 +1218,26 @@ function AccountInner() {
               ) : (
                 <ul className="space-y-3">
                   {filteredNotifs.map((n: any, i: number) => (
-                    <li key={n.id || i} className={`rounded-card border p-4 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="font-semibold text-ink">{n.title || 'Notification'}</p>
-                        <span className="shrink-0 text-xs text-muted">{timeAgo(n.created_at)}</span>
+                    <li key={n.id || i} className={`flex items-start gap-3 rounded-card border p-4 text-sm ${n.read ? 'border-line' : 'border-primary/40 bg-indigo-50 dark:bg-indigo-950/50'}`}>
+                      {notifChip(notifCategory(n))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="font-semibold text-ink">{n.title || 'Notification'}</p>
+                          <span className="shrink-0 text-xs text-muted">{timeAgo(n.created_at)}</span>
+                        </div>
+                        {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
                       </div>
-                      {n.body && <p className="mt-0.5 text-muted">{n.body}</p>}
                     </li>
                   ))}
                 </ul>
               )}
             </Card>
           </div>
-          <Card className="mt-4 p-6">
-            <h3 className="font-bold text-ink">Email Preferences</h3>
+          <Card className="acct-card mt-4 p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip size={36} iconSize={18}><Mail className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Email Preferences</h3>
+            </div>
             <p className="mt-1 text-sm text-muted">Choose which emails you receive from us.</p>
             <div className="mt-4 flex items-center gap-3">
               <Switch checked={marketing} onChange={setMarketing} label="Marketing emails" />
@@ -1171,8 +1259,11 @@ function AccountInner() {
             <p className="text-sm text-muted">Keep your account safe and secure.</p>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Password</h3>
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><Lock className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Password</h3>
+              </div>
               <p className="mt-1 text-sm text-muted">Change your password — we first send a verification code to your email, then the new password applies.</p>
               {pwStep === 'idle' && (
                 <div className="mt-4">
@@ -1203,9 +1294,12 @@ function AccountInner() {
               {/* Q5 (Google-only "set password") is unanswered — no set-password
                   flow is added here. */}
             </Card>
-            <Card className="p-6">
+            <Card className="acct-card p-6">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-ink">Two-Factor Authentication</h3>
+                <div className="flex items-center gap-2.5">
+                  <IconChip tone="green" size={36} iconSize={18}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                  <h3 className="font-bold text-ink">Two-Factor Authentication</h3>
+                </div>
                 <Badge tone={twoFaEnabled ? 'success' : 'soft'}>{twoFaEnabled ? 'Enabled' : 'Not enabled'}</Badge>
               </div>
               <p className="mt-1 text-sm text-muted">Add an extra layer of security to your account.</p>
@@ -1251,13 +1345,16 @@ function AccountInner() {
               )}
             </Card>
           </div>
-          <Card className="p-6">
+          <Card className="acct-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-ink">Login Activity</h3>
-                <p className="text-xs text-muted">
-                  {currentSession ? `Last login: ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}${currentSession.ip ? ` from ${currentSession.ip}` : ''}.` : 'Your recent sign-ins.'}
-                </p>
+              <div className="flex items-center gap-3">
+                <IconChip tone="blue" size={36} iconSize={18}><Clock className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <div>
+                  <h3 className="font-bold text-ink">Login Activity</h3>
+                  <p className="text-xs text-muted">
+                    {currentSession ? `Last login: ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}${currentSession.ip ? ` from ${currentSession.ip}` : ''}.` : 'Your recent sign-ins.'}
+                  </p>
+                </div>
               </div>
               <Button variant="secondary" onClick={revokeOthers}>Sign out all other devices</Button>
             </div>
@@ -1286,9 +1383,12 @@ function AccountInner() {
               </ul>
             )}
           </Card>
-          <Card className="p-6">
+          <Card className="acct-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold text-ink">Active Sessions</h3>
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><Laptop className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Active Sessions</h3>
+              </div>
               <span className="text-sm text-muted">{sessions.length} session{sessions.length === 1 ? '' : 's'}</span>
             </div>
             {sessionsError ? (
@@ -1309,8 +1409,11 @@ function AccountInner() {
               </ul>
             )}
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Change email</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip tone="blue" size={36} iconSize={18}><Mail className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Change email</h3>
+            </div>
             <div className="mt-3 space-y-3">
               <Input label="New email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
               <PasswordField label="Current password" id="email-change-password" value={emailPw} onChange={(e) => setEmailPw(e.target.value)} />
@@ -1334,13 +1437,16 @@ function AccountInner() {
             <h2 className="text-lg font-bold text-ink">Profile</h2>
             <p className="text-sm text-muted">Manage your profile information.</p>
           </div>
-          <Card className="p-6">
+          <Card className="acct-card p-6">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-ink">Profile Information</h3>
-                      <p className="text-sm text-muted">Update your profile information.</p>
+                    <div className="flex items-center gap-2.5">
+                      <IconChip size={36} iconSize={18}><User className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                      <div>
+                        <h3 className="font-bold text-ink">Profile Information</h3>
+                        <p className="text-sm text-muted">Update your profile information.</p>
+                      </div>
                     </div>
-                    <Button onClick={saveSettings}>Save Changes</Button>
+                    <Button className="acct-btn-grad" onClick={saveSettings}>Save Changes</Button>
                   </div>
                   <div className="mt-5 flex flex-wrap items-start gap-5">
                     {/* Avatar picker (owner 2026-12-05 05:06): a pencil sits
@@ -1431,24 +1537,36 @@ function AccountInner() {
             <p className="text-sm text-muted">Answers, guides and a way to reach us.</p>
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Contact Support</h3>
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Contact Support</h3>
+              </div>
               <p className="mt-1 text-sm text-muted">Something not working? Tell us what happened and we will help.</p>
-              <Link href="/contact" className="mt-4 inline-block rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Contact Support →</Link>
+              <Link href="/contact" className="acct-btn-grad mt-4 inline-block rounded-card px-4 py-2 text-sm font-semibold">Contact Support →</Link>
             </Card>
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Documentation</h3>
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip tone="blue" size={36} iconSize={18}><BookOpen className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Documentation</h3>
+              </div>
               <p className="mt-1 text-sm text-muted">How conversions, plans and limits work.</p>
               <Link href="/#formats" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Browse converters →</Link>
             </Card>
-            <Card className="p-6">
-              <h3 className="font-bold text-ink">Live Chat</h3>
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip tone="green" size={36} iconSize={18}><MessageCircle className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Live Chat</h3>
+              </div>
               <p className="mt-1 text-sm text-muted">Live chat is not available yet — contact support and we will reply by email.</p>
               <Link href="/contact" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Message us →</Link>
             </Card>
           </div>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Frequently Asked Questions</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip tone="amber" size={36} iconSize={18}><BookOpen className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Frequently Asked Questions</h3>
+            </div>
             <div className="mt-4">
               <Accordion items={[
                 { q: 'How many conversions do I get per day?', a: `Your daily limit depends on your plan: Free gives 25 conversions per day, Basic gives 100, and Pro gives 2000. Your usage resets every day — the header and your account page show how many you have used today.` },
@@ -1459,10 +1577,13 @@ function AccountInner() {
               ]} />
             </div>
           </Card>
-          <Card className="p-6">
-            <h3 className="font-bold text-ink">Need Help?</h3>
+          <Card className="acct-card p-6">
+            <div className="flex items-center gap-2.5">
+              <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+              <h3 className="font-bold text-ink">Need Help?</h3>
+            </div>
             <p className="mt-1 text-sm text-muted">Our support team is here for you — describe the problem and include the file name or plan if it helps.</p>
-            <Link href="/contact" className="mt-3 inline-block rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white">Contact Support →</Link>
+            <Link href="/contact" className="acct-btn-grad mt-3 inline-block rounded-card px-4 py-2 text-sm font-semibold">Contact Support →</Link>
           </Card>
         </div>
       )}
