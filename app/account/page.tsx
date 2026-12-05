@@ -3,6 +3,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, BarChart3, Bell, BookOpen, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
+import QRCode from 'react-qr-code';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray,
   type AvatarOption, type MeResponse,
@@ -1328,16 +1329,18 @@ function AccountInner() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={twoFaSetup.qr_data_url || twoFaSetup.qr_url} alt="Two-factor setup QR code" className="h-44 w-44 rounded-card border border-line bg-white p-2" />
                   ) : twoFaSetup.otpauth_url ? (
-                    <CopyField label="Authenticator setup link" value={twoFaSetup.otpauth_url} />
+                    <div className="h-44 w-44 rounded-card border border-line bg-white p-2" role="img" aria-label="Two-factor setup QR code">
+                      <QRCode value={twoFaSetup.otpauth_url} size={160} style={{ height: 'auto', maxWidth: '100%', width: '100%' }} />
+                    </div>
                   ) : null}
                   {/* Manual setup code (owner 2026-12-05 05:32): ALWAYS
                       shown, below the QR code at the end of the setup —
                       the base32 TOTP secret the user types into the
                       authenticator app when they cannot scan the QR
-                      code. No QR library is installed, so when the
-                      backend gives no QR image the otpauth URL above is
-                      the fallback; the secret itself never leaves this
-                      page (never sent to a third-party QR service). */}
+                      code. The QR code above is generated in the
+                      browser from the otpauth URL (react-qr-code); the
+                      secret never leaves this page (never sent to a
+                      third-party QR service). */}
                   {twoFaManualSecret && (
                     <div>
                       <CopyField label="Manual setup code" value={twoFaManualSecret} />
