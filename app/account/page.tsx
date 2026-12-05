@@ -618,8 +618,13 @@ function AccountInner() {
   };
   const downloadHref = (r: HistoryRow) => r.downloadUrl || `/api/v1/jobs/${r.id}/download`;
 
+  // Mark All as Read must also update the HEADER bell: the header reads
+  // its own /v1/me (useMe in SiteChrome), not this page's local me, so
+  // without notifyMeChanged() the red dot kept ringing until a route
+  // change or window focus. The event makes the header re-fetch /v1/me
+  // (unread_notifications = 0) and drop the red dot + vibration at once.
   const markAllRead = async () => {
-    try { await apiFetch('/v1/notifications/read-all', { method: 'POST' }); setNotifications((n) => n.map((x) => ({ ...x, read: true }))); setMe((m) => (m ? { ...m, unread_notifications: 0 } : m)); setToast('All notifications marked as read.'); } catch { setToast('Could not update notifications.'); }
+    try { await apiFetch('/v1/notifications/read-all', { method: 'POST' }); setNotifications((n) => n.map((x) => ({ ...x, read: true }))); setMe((m) => (m ? { ...m, unread_notifications: 0 } : m)); notifyMeChanged(); setToast('All notifications marked as read.'); } catch { setToast('Could not update notifications.'); }
   };
   const changeEmail = async () => {
     try { const res: any = await apiFetch('/v1/auth/change-email', { method: 'POST', body: { new_email: newEmail, password: emailPw } }); setToast(res?.message || 'Your email has been changed.'); setNewEmail(''); setEmailPw(''); load(); }
@@ -873,9 +878,17 @@ function AccountInner() {
     <ErrorBoundary key={tab}>
     <div className="mt-6">
       {tab === 'overview' && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="acct-hero p-6 lg:col-span-2">
-            <div className="flex flex-wrap items-center gap-4">
+        <div className="space-y-4">
+          {/* Overview grid (reference design, owner 2026-12-05 05:27 — this
+              REPLACES the 05:25 "equal heights" instruction: NO forced
+              equal heights, replicate the design's own grid exactly).
+              Three separate rows with the design's own column ratios:
+              Row 1 — profile card + the 3 stat cards as SEPARATE boxes
+              beside it (1.13fr / .87fr), not crammed inside the profile
+              card. */}
+          <div className="grid gap-4 lg:grid-cols-[1.13fr_0.87fr]">
+            <Card className="acct-hero flex min-h-[145px] items-center p-6">
+              <div className="flex w-full flex-wrap items-center gap-4">
               <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={72} />
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-ink">{user.display_name || 'Account'}</h2>
@@ -883,41 +896,30 @@ function AccountInner() {
                 <p className="text-xs text-muted">Member since {fmtDate(user.created_at)}</p>
               </div>
               <Button variant="secondary" onClick={() => setTab('profile')}>Edit Profile</Button>
-            </div>
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="acct-stat rounded-xl p-4 text-center">
+              </div>
+            </Card>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip size={40} iconSize={20} className="mx-auto"><RefreshCw className="h-5 w-5" aria-hidden /></IconChip>
                 <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
                 <p className="text-xs font-semibold text-muted">Total Conversions</p>
               </div>
-              <div className="acct-stat rounded-xl p-4 text-center">
+              <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip tone="blue" size={40} iconSize={20} className="mx-auto"><Download className="h-5 w-5" aria-hidden /></IconChip>
                 <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
                 <p className="text-xs font-semibold text-muted">Data Processed</p>
               </div>
-              <div className="acct-stat rounded-xl p-4 text-center">
+              <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip tone="amber" size={40} iconSize={20} className="mx-auto"><Crown className="h-5 w-5" aria-hidden /></IconChip>
                 <p className="mt-2 text-2xl font-extrabold text-ink">{planLabel} Plan</p>
                 <p className="text-xs font-semibold text-muted"><Badge tone="success">Active</Badge></p>
               </div>
             </div>
-          </Card>
-          <Card className="acct-card p-6">
-            <div className="flex items-center gap-2.5">
-              <IconChip size={36} iconSize={18}><BarChart3 className="h-[18px] w-[18px]" aria-hidden /></IconChip>
-              <h3 className="font-bold text-ink">Usage Overview</h3>
-            </div>
-            <div className="mt-4">
-              <Donut pct={usedPct} centerTop={`${clampPct(usedPct)}%`} centerBottom="of daily limit"
-                legend={[
-                  { label: 'Used', value: `${usedToday} conversions`, dot: '#4F46E5' },
-                  { label: 'Remaining', value: `${Math.max(0, dailyLimit - usedToday)} conversions`, dot: '#E2E8F0' },
-                ]} />
-              <p className="mt-3 text-sm text-muted">{usedToday} of {dailyLimit} used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
-              <div className="mt-4"><Progress value={usedToday} max={dailyLimit} label="" /></div>
-            </div>
-          </Card>
-          <Card className="acct-plan p-6 lg:col-span-2">
+          </div>
+          {/* Row 2 — Your Plan + Usage Overview, equal halves (reference
+              grid: repeat(2, minmax(0,1fr))). */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="acct-plan p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5">
@@ -938,21 +940,27 @@ function AccountInner() {
               <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
             </div>
           </Card>
-          <Card className="acct-card p-6">
-            <div className="flex items-center gap-2.5">
-              <IconChip tone="green" size={36} iconSize={18}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></IconChip>
-              <h3 className="font-bold text-ink">Account Security</h3>
-            </div>
-            <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-              <span>
-                {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
-                {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
-              </span>
-            </p>
-            <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security <ArrowRight className="h-4 w-4" aria-hidden /></Button>
-          </Card>
-          <Card className="acct-card p-6 lg:col-span-2">
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><BarChart3 className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Usage Overview</h3>
+              </div>
+              <div className="mt-4">
+                <Donut pct={usedPct} centerTop={`${clampPct(usedPct)}%`} centerBottom="of daily limit"
+                  legend={[
+                    { label: 'Used', value: `${usedToday} conversions`, dot: '#4F46E5' },
+                    { label: 'Remaining', value: `${Math.max(0, dailyLimit - usedToday)} conversions`, dot: '#E2E8F0' },
+                  ]} />
+                <p className="mt-3 text-sm text-muted">{usedToday} of {dailyLimit} used today{resetsText ? ` · resets in ${resetsText}` : ''}</p>
+                <div className="mt-4"><Progress value={usedToday} max={dailyLimit} label="" /></div>
+              </div>
+            </Card>
+          </div>
+          {/* Row 3 — Recent Conversions + a right column stacking Account
+              Security and Need Help? (reference grid: 1.05fr / .95fr, right
+              column align-content:start). */}
+          <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
+            <Card className="acct-card p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <IconChip size={36} iconSize={18}><History className="h-[18px] w-[18px]" aria-hidden /></IconChip>
@@ -983,15 +991,32 @@ function AccountInner() {
               </ul>
             )}
           </Card>
-          <Card className="acct-card p-6">
-            <div className="flex items-center gap-2.5">
-              <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
-              <h3 className="font-bold text-ink">Need Help?</h3>
-            </div>
-            <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
-            <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support <ArrowRight className="h-4 w-4" aria-hidden /></Button>
-          </Card>
+          <div className="grid content-start gap-4">
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip tone="green" size={36} iconSize={18}><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Account Security</h3>
+              </div>
+              <p className="mt-2 flex items-start gap-1.5 text-sm text-muted">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+                <span>
+                  {twoFaEnabled ? 'Two-factor authentication is enabled.' : 'Your account is secure.'}
+                  {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
+                </span>
+              </p>
+              <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+            </Card>
+            <Card className="acct-card p-6">
+              <div className="flex items-center gap-2.5">
+                <IconChip size={36} iconSize={18}><Headphones className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <h3 className="font-bold text-ink">Need Help?</h3>
+              </div>
+              <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
+              <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+            </Card>
+          </div>
         </div>
+      </div>
       )}
 
       {tab === 'conversions' && (
