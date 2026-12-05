@@ -1078,14 +1078,14 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Rows 2-3 — owner's explicit ratios (2026-12-06 02:21, new):
-              Your Plan 45 / Usage Overview 65 (Row 2, fr ratio 45:65)
+          {/* Rows 2-3 — owner's explicit ratios (2026-12-06 02:31, new):
+              Your Plan 48 / Usage Overview 62 (Row 2, fr ratio 48:62)
               and Recent Conversions 60% / right column 40% (Row 3).
               Row 1 (profile 50% / stats 50%) is set on its own grid
               above. minmax(0,...) lets the tracks shrink below content
               min-width; min-w-0 on the children removes their
               automatic minimum-size floor. */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,45fr)_minmax(0,65fr)]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,48fr)_minmax(0,62fr)]">
             <Card className="acct-plan min-w-0 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
