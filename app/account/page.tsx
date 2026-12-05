@@ -948,11 +948,11 @@ function AccountInner() {
                 Owner 2026-12-06: no Edit Profile button here, bigger
                 name/email/join lines with icons, bigger avatar, less
                 top/bottom padding. */}
-            <Card className="acct-hero flex min-h-[120px] flex-col justify-center px-6 py-4">
+            <Card className="acct-hero flex min-h-[132px] flex-col justify-center px-6 py-3.5">
               <div className="flex w-full flex-wrap items-center gap-4">
               <div className="relative shrink-0">
                 <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
-                  size={avatarPickerOpen ? 120 : 84}
+                  size={avatarPickerOpen ? 120 : 104}
                   rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
                   className="avatar-morph" />
                 <button type="button" onClick={() => { if (avatarPickerOpen) closeAvatarPicker(); else openAvatarPicker(); }}
