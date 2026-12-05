@@ -51,7 +51,7 @@ export function Input({ label, error, hint, id, ...rest }: React.InputHTMLAttrib
   return <div className="w-full">
     {label && <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold text-ink">{label}</label>}
     <input id={inputId} aria-invalid={!!error} aria-describedby={error ? `${inputId}-err` : undefined}
-      className="min-h-[44px] w-full rounded-card border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:bg-soft" {...rest} />
+      className="auth-fill min-h-[44px] w-full border-0 border-b-2 border-[#9bd3f2] bg-[#e9edf3] px-3.5 py-2.5 text-sm text-ink placeholder:text-[#8fb7cf] hover:border-[#6fbfe8] focus:border-[#0b52c4] focus:outline-none disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:hover:border-slate-500 dark:focus:border-[#8ab4f8]" {...rest} />
     {hint && !error && <p className="mt-1 text-xs text-muted">{hint}</p>}
     {error && <p id={`${inputId}-err`} role="alert" className="mt-1 text-xs font-medium text-danger">{error}</p>}
   </div>;
@@ -293,7 +293,7 @@ export function PasswordField({ label, error, id, showStrength, ...rest }: React
     {label && <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-ink">{label}</label>}
     <div className="relative">
       <input id={id} type={show ? 'text' : 'password'} aria-invalid={!!error}
-        className="min-h-[44px] w-full rounded-card border border-line bg-surface px-3.5 pr-16 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" {...rest} />
+        className="auth-fill min-h-[44px] w-full border-0 border-b-2 border-[#9bd3f2] bg-[#e9edf3] px-3.5 py-2.5 pr-16 text-sm text-ink placeholder:text-[#8fb7cf] hover:border-[#6fbfe8] focus:border-[#0b52c4] focus:outline-none dark:border-slate-600 dark:bg-slate-800 dark:placeholder:text-slate-500 dark:hover:border-slate-500 dark:focus:border-[#8ab4f8]" {...rest} />
       <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}
         className="absolute right-2 top-1/2 min-h-[36px] -translate-y-1/2 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{show ? 'Hide' : 'Show'}</button>
     </div>
