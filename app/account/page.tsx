@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { BarChart3, Bell, BookOpen, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowRight, BarChart3, Bell, BookOpen, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, toCodeLength,
   type AvatarOption, type MeResponse,
@@ -63,6 +63,15 @@ const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 // avatar-jpg … avatar-ico, 1:1 1024x1024, added via the admin. The
 // picker renders whatever GET /v1/avatars returns — no hardcoded list,
 // no images created here.
+// Format pair (e.g. JPG → PNG): the arrow is a Lucide icon, never a
+// text glyph — the HTML design file writes "JPG → PNG" as text, and the
+// owner order (2026-12-05 05:20) replaces every such glyph with a
+// React library icon. Used in the Overview list, the Conversions
+// table and the preview caption so the three places cannot drift.
+function FormatPair({ from, to }: { from: string; to: string }) {
+  return <span className="inline-flex items-center gap-1">{from.toUpperCase()}<ArrowRight className="h-3 w-3 shrink-0" aria-hidden />{to.toUpperCase()}</span>;
+}
+
 function AvatarImg({ url, name, email, size = 64, rounded = 'rounded-full', className = '' }: { url?: string | null; name?: string; email?: string; size?: number; rounded?: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   const initial = ((name || email || '?')[0] || '?').toUpperCase();
@@ -836,7 +845,7 @@ function AccountInner() {
       className="relative aspect-square w-full overflow-hidden rounded-card border-2 border-primary">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={user?.avatar_url || ''} alt="Your uploaded avatar" className="h-full w-full object-cover" />
-      <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>
+      <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>
     </div>
   ) : null;
   return <Container className="py-10">
@@ -845,11 +854,21 @@ function AccountInner() {
         <h1 className="text-3xl font-extrabold text-ink">My Account</h1>
         <p className="mt-1 text-sm text-muted">Manage your account, view usage and keep track of your activity.</p>
       </div>
-      <Button variant="secondary" onClick={signOut} loading={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</Button>
+      <Button variant="secondary" onClick={signOut} loading={signingOut}><LogOut className="h-4 w-4" aria-hidden />{signingOut ? 'Signing out…' : 'Sign out'}</Button>
     </div>
     {me?.grace_banner && <div className="mt-4 rounded-card border border-warn/40 bg-amber-50 p-4 text-sm dark:bg-amber-950"><p className="font-bold text-ink">Payment past due</p><p className="mt-1 text-muted">{typeof me.grace_banner === 'string' ? me.grace_banner : (me.grace_banner.message || 'Your subscription payment is past due. Update your payment details to keep your plan.')}</p></div>}
-    <div className="mt-6">
-      <Tabs tabs={TABS.map((t) => ({ id: t.id, label: t.id === 'notifications' && unreadCount ? `${t.label} (${unreadCount})` : t.label }))} value={tab} onChange={setTab} />
+    {/* Sticky tab bar, like the HTML design file's .tabs-wrap (sticky,
+        top 10px): the icon + label pills stay visible while scrolling. */}
+    <div className="sticky top-2 z-20 mt-6">
+      <Tabs tabs={TABS.map((t) => ({
+        id: t.id,
+        label: t.label,
+        icon: t.icon,
+        // HTML design: a red count pill on the Notifications tab.
+        badge: t.id === 'notifications' && unreadCount > 0
+          ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white" aria-label={`${unreadCount} unread notifications`}>{unreadCount}</span>
+          : undefined,
+      }))} value={tab} onChange={setTab} />
     </div>
     <ErrorBoundary key={tab}>
     <div className="mt-6">
@@ -931,7 +950,7 @@ function AccountInner() {
                 {currentSession ? ` Last login ${timeAgo(currentSession.last_seen_at || currentSession.created_at)}.` : ''}
               </span>
             </p>
-            <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security →</Button>
+            <Button variant="ghost" className="mt-3 px-0" onClick={() => setTab('security')}>Manage Security <ArrowRight className="h-4 w-4" aria-hidden /></Button>
           </Card>
           <Card className="acct-card p-6 lg:col-span-2">
             <div className="flex items-center justify-between gap-2">
@@ -939,7 +958,7 @@ function AccountInner() {
                 <IconChip size={36} iconSize={18}><History className="h-[18px] w-[18px]" aria-hidden /></IconChip>
                 <h3 className="font-bold text-ink">Recent Conversions</h3>
               </div>
-              <Button variant="ghost" onClick={() => setTab('conversions')}>View All →</Button>
+              <Button variant="ghost" onClick={() => setTab('conversions')}>View All <ArrowRight className="h-4 w-4" aria-hidden /></Button>
             </div>
             {historyError ? (
               <p className="mt-3 text-sm text-muted">Could not load your conversions — check your connection and try again.</p>
@@ -952,7 +971,7 @@ function AccountInner() {
                     <FileTile pair={h.pair} from={h.from} to={h.to} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">{h.fileName}</p>
-                      <p className="text-xs text-muted">{h.from ? `${h.from.toUpperCase()} → ${h.to.toUpperCase()}` : h.pair} · {h.created}</p>
+                      <p className="text-xs text-muted">{h.from ? <FormatPair from={h.from} to={h.to} /> : h.pair} · {h.created}</p>
                     </div>
                     {h.status === 'done' && h.id ? (
                       <HistoryRowActions row={h} expired={downloadExpired(h)} href={downloadHref(h)} onPreview={openPreview} />
@@ -970,7 +989,7 @@ function AccountInner() {
               <h3 className="font-bold text-ink">Need Help?</h3>
             </div>
             <p className="mt-1 text-sm text-muted">Our support team is here for you.</p>
-            <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support →</Button>
+            <Button variant="secondary" className="mt-3" onClick={() => setTab('help')}>Get Support <ArrowRight className="h-4 w-4" aria-hidden /></Button>
           </Card>
         </div>
       )}
@@ -1021,7 +1040,7 @@ function AccountInner() {
                   {filteredHistory.map((r) => (
                     <tr key={r.id} className="border-b border-line">
                       <td className="py-2.5"><span className="flex items-center gap-2.5"><FileTile pair={r.pair} from={r.from} to={r.to} /><span className="min-w-0 truncate font-semibold text-ink">{r.fileName}</span></span></td>
-                      <td className="text-muted">{r.from && r.to ? `${r.from.toUpperCase()} → ${r.to.toUpperCase()}` : r.pair || '—'}</td>
+                      <td className="text-muted">{r.from && r.to ? <FormatPair from={r.from} to={r.to} /> : r.pair || '—'}</td>
                       <td className="text-muted">{r.created}</td>
                       <td><Badge tone={r.status === 'done' ? 'success' : r.status === 'failed' ? 'danger' : r.status === 'cancelled' ? 'warn' : 'soft'}>{r.status === 'done' ? 'Completed' : r.status || '—'}</Badge></td>
                       <td>
@@ -1123,7 +1142,7 @@ function AccountInner() {
             <p className="mt-1 text-sm text-muted">
               We do not store cards. Payments are manual — JazzCash, EasyPaisa, local bank transfer or USDT — plus Paddle and Lemon Squeezy at checkout. Your payment requests and their status are listed above.
             </p>
-            <Link href="/pricing" className="mt-3 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Manage Payment Methods →</Link>
+            <Link href="/pricing" className="mt-3 inline-flex items-center gap-1.5 rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Manage Payment Methods <ArrowRight className="h-4 w-4" aria-hidden /></Link>
           </Card>
         </div>
       )}
@@ -1255,10 +1274,25 @@ function AccountInner() {
       {tab === 'security' && (
         <div className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-ink">Account Security</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-ink">Account Security</h2>
+              <Badge tone="success">Protected</Badge>
+            </div>
             <p className="text-sm text-muted">Keep your account safe and secure.</p>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
+            {/* HTML design: the green shield status card at the top of
+                Security ("Your account is secure"). Display only — the
+                2FA card next to it is the wired control. */}
+            <Card className="acct-card p-6 lg:col-span-2">
+              <div className="flex items-center gap-4">
+                <IconChip tone="green" size={64} iconSize={32} className="rounded-2xl"><ShieldCheck className="h-8 w-8" aria-hidden /></IconChip>
+                <div>
+                  <h3 className="font-bold text-ink">Your account is secure</h3>
+                  <p className="mt-0.5 text-sm text-muted">Your security settings are up to date. Keep protecting your account.</p>
+                </div>
+              </div>
+            </Card>
             <Card className="acct-card p-6">
               <div className="flex items-center gap-2.5">
                 <IconChip size={36} iconSize={18}><Lock className="h-[18px] w-[18px]" aria-hidden /></IconChip>
@@ -1267,7 +1301,7 @@ function AccountInner() {
               <p className="mt-1 text-sm text-muted">Change your password — we first send a verification code to your email, then the new password applies.</p>
               {pwStep === 'idle' && (
                 <div className="mt-4">
-                  <Button onClick={sendPwCode} loading={pwBusy}>Change Password →</Button>
+                  <Button onClick={sendPwCode} loading={pwBusy}>Change Password <ArrowRight className="h-4 w-4" aria-hidden /></Button>
                   <p className="mt-2 text-xs text-muted">A code will be sent to {user.email}.</p>
                 </div>
               )}
@@ -1508,7 +1542,7 @@ function AccountInner() {
                                     <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
                                       {((a.label || a.key)[0] || '?').toUpperCase()}
                                     </span>
-                                    {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>}
+                                    {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>}
                                   </button>
                                 );
                               })}
@@ -1543,7 +1577,7 @@ function AccountInner() {
                 <h3 className="font-bold text-ink">Contact Support</h3>
               </div>
               <p className="mt-1 text-sm text-muted">Something not working? Tell us what happened and we will help.</p>
-              <Link href="/contact" className="acct-btn-grad mt-4 inline-block rounded-card px-4 py-2 text-sm font-semibold">Contact Support →</Link>
+              <Link href="/contact" className="acct-btn-grad mt-4 inline-flex items-center gap-1.5 rounded-card px-4 py-2 text-sm font-semibold">Contact Support <ArrowRight className="h-4 w-4" aria-hidden /></Link>
             </Card>
             <Card className="acct-card p-6">
               <div className="flex items-center gap-2.5">
@@ -1551,7 +1585,7 @@ function AccountInner() {
                 <h3 className="font-bold text-ink">Documentation</h3>
               </div>
               <p className="mt-1 text-sm text-muted">How conversions, plans and limits work.</p>
-              <Link href="/#formats" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Browse converters →</Link>
+              <Link href="/#formats" className="mt-4 inline-flex items-center gap-1.5 rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Browse converters <ArrowRight className="h-4 w-4" aria-hidden /></Link>
             </Card>
             <Card className="acct-card p-6">
               <div className="flex items-center gap-2.5">
@@ -1559,7 +1593,7 @@ function AccountInner() {
                 <h3 className="font-bold text-ink">Live Chat</h3>
               </div>
               <p className="mt-1 text-sm text-muted">Live chat is not available yet — contact support and we will reply by email.</p>
-              <Link href="/contact" className="mt-4 inline-block rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Message us →</Link>
+              <Link href="/contact" className="mt-4 inline-flex items-center gap-1.5 rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Message us <ArrowRight className="h-4 w-4" aria-hidden /></Link>
             </Card>
           </div>
           <Card className="acct-card p-6">
@@ -1583,7 +1617,7 @@ function AccountInner() {
               <h3 className="font-bold text-ink">Need Help?</h3>
             </div>
             <p className="mt-1 text-sm text-muted">Our support team is here for you — describe the problem and include the file name or plan if it helps.</p>
-            <Link href="/contact" className="acct-btn-grad mt-3 inline-block rounded-card px-4 py-2 text-sm font-semibold">Contact Support →</Link>
+            <Link href="/contact" className="acct-btn-grad mt-3 inline-flex items-center gap-1.5 rounded-card px-4 py-2 text-sm font-semibold">Contact Support <ArrowRight className="h-4 w-4" aria-hidden /></Link>
           </Card>
         </div>
       )}
@@ -1616,7 +1650,7 @@ function AccountInner() {
               className="max-h-[65vh] w-full rounded-card bg-soft object-contain" />
           )}
           <p className="mt-3 truncate text-sm text-muted">
-            {previewRow.fileName} · {previewRow.from && previewRow.to ? `${previewRow.from.toUpperCase()} → ${previewRow.to.toUpperCase()}` : previewRow.pair}
+            {previewRow.fileName} · {previewRow.from && previewRow.to ? <FormatPair from={previewRow.from} to={previewRow.to} /> : previewRow.pair}
           </p>
         </div>
       )}
