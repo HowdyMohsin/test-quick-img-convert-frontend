@@ -1519,7 +1519,7 @@ function AccountInner() {
                     </div>
                     <div className="min-w-0 flex-1">
                       {!avatarPickerOpen ? (
-                        <div className="space-y-3">
+                        <div className="w-full max-w-[340px] space-y-3">
                           <Input label="Full Name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
                           <Input label="Email Address" type="email" value={user.email} disabled />
                           <p className="text-xs text-muted">To change your email, use Change email under the Security tab.</p>
