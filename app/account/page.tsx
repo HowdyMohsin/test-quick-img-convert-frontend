@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, Upload, ZoomIn, ZoomOut } from 'lucide-react';
+import { Eye, Pencil, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, toCodeLength,
   type AvatarOption, type MeResponse,
@@ -58,16 +58,16 @@ const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 // avatar-jpg … avatar-ico, 1:1 1024x1024, added via the admin. The
 // picker renders whatever GET /v1/avatars returns — no hardcoded list,
 // no images created here.
-function AvatarImg({ url, name, email, size = 64, className = '' }: { url?: string | null; name?: string; email?: string; size?: number; className?: string }) {
+function AvatarImg({ url, name, email, size = 64, rounded = 'rounded-full', className = '' }: { url?: string | null; name?: string; email?: string; size?: number; rounded?: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   const initial = ((name || email || '?')[0] || '?').toUpperCase();
   if (url && !failed) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={url} alt="" width={size} height={size} onError={() => setFailed(true)}
-      className={`shrink-0 rounded-full object-cover ${className}`} style={{ width: size, height: size }} />;
+      className={`shrink-0 ${rounded} object-cover ${className}`} style={{ width: size, height: size }} />;
   }
   return <span aria-hidden
-    className={`flex shrink-0 items-center justify-center rounded-full bg-primary font-bold text-white ${className}`}
+    className={`flex shrink-0 items-center justify-center ${rounded} bg-primary font-bold text-white ${className}`}
     style={{ width: size, height: size, fontSize: Math.max(14, size * 0.38) }}>{initial}</span>;
 }
 
@@ -375,11 +375,16 @@ function AccountInner() {
   const [deleteTyped, setDeleteTyped] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [marketing, setMarketing] = useState(false);
+  const [emailNotifications, setEmailNotifications] = useState(true);
   const [newEmail, setNewEmail] = useState('');
   const [emailPw, setEmailPw] = useState('');
   const [avatars, setAvatars] = useState<AvatarOption[] | null>(null);
   const [avatarsError, setAvatarsError] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
+  // Avatar picker (owner 2026-12-05 05:06): the pencil on the avatar
+  // opens it; the circle morphs into a slightly rounded square box and
+  // the name/email fields make room for the upload box + avatar grid.
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   // Custom avatar upload (Q7, owner 04:39): the picked file's object
   // URL (shown in the crop/position editor) and the editor's state.
   const customFileRef = useRef<HTMLInputElement>(null);
@@ -425,6 +430,7 @@ function AccountInner() {
     setMe(m);
     setDisplayName(m.user.display_name || '');
     setMarketing((m as any)?.user?.marketing_opt_in ?? false);
+    setEmailNotifications((m as any)?.user?.email_notifications ?? true);
     setLoading(false);
   };
   useEffect(() => { load().catch(() => { setLoadError(true); setLoading(false); }); }, []);
@@ -597,12 +603,11 @@ function AccountInner() {
     catch (e: any) { setToast(e?.message || 'Could not save settings.'); }
   };
   // Email preferences (Notifications tab, owner 2026-12-05): the two
-  // email toggles moved here from Settings → Preferences. The marketing
-  // toggle saves to the backend's marketing_opt_in field (PATCH /v1/me)
-  // — the same field the page reads it from. The "Email notifications"
-  // toggle has no backend field, so it stays display-only, as before.
+  // email toggles moved here from Settings → Preferences. Both save to
+  // the backend via PATCH /v1/me — marketing_opt_in and
+  // email_notifications — and the page reads both back from GET /v1/me.
   const saveEmailPreferences = async () => {
-    try { await apiFetch('/v1/me', { method: 'PATCH', body: { marketing_opt_in: marketing } }); setToast('Email preferences saved.'); load(); }
+    try { await apiFetch('/v1/me', { method: 'PATCH', body: { marketing_opt_in: marketing, email_notifications: emailNotifications } }); setToast('Email preferences saved.'); load(); }
     catch (e: any) { setToast(e?.message || 'Could not save email preferences.'); }
   };
   const pickAvatar = async (key: string) => {
@@ -611,6 +616,7 @@ function AccountInner() {
       await apiFetch('/v1/me', { method: 'PATCH', body: { avatar_key: key } });
       setToast('Avatar updated.');
       await load();
+      setAvatarPickerOpen(false);
       // A default replaces a custom upload (and vice versa) — the
       // header reads /v1/me itself, so tell it to re-fetch.
       notifyMeChanged();
@@ -643,6 +649,7 @@ function AccountInner() {
       setEditorSrc(null);
       setToast('Avatar updated.');
       await load();
+      setAvatarPickerOpen(false);
       notifyMeChanged();
     } catch (e: any) { setToast(e?.message || 'Could not upload your avatar.'); }
     setAvatarUploading(false);
@@ -801,15 +808,6 @@ function AccountInner() {
       <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>
     </div>
   ) : null;
-  const uploadAvatarTile = (
-    <button key="upload-your-own" type="button" onClick={() => customFileRef.current?.click()}
-      disabled={avatarSaving || avatarUploading} aria-label="Upload your own avatar"
-      className="relative flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-line bg-surface text-muted hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
-      <Upload className="h-5 w-5" aria-hidden />
-      <span className="px-1 text-center text-[11px] font-semibold leading-tight">Upload your own</span>
-    </button>
-  );
-
   return <Container className="py-10">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -1158,7 +1156,7 @@ function AccountInner() {
               <span className="text-sm text-muted">Marketing emails (transactional emails are always on)</span>
             </div>
             <div className="mt-4 flex items-center gap-3">
-              <Switch checked={unreadCount === 0} onChange={() => {}} label="Email notifications" />
+              <Switch checked={emailNotifications} onChange={setEmailNotifications} label="Email notifications" />
               <span className="text-sm text-muted">Email notifications for conversions and plan updates</span>
             </div>
             <Button className="mt-5" onClick={saveEmailPreferences}>Save Changes</Button>
@@ -1345,60 +1343,77 @@ function AccountInner() {
                     <Button onClick={saveSettings}>Save Changes</Button>
                   </div>
                   <div className="mt-5 flex flex-wrap items-start gap-5">
-                    <div className="flex flex-col items-center gap-2">
-                      <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={88} />
-                      <span className="text-xs font-semibold text-muted">Change Avatar</span>
+                    {/* Avatar picker (owner 2026-12-05 05:06): a pencil sits
+                        on the circular avatar and opens the picker. Opening
+                        morphs the circle into a slightly rounded 1x1 square
+                        box (border-radius + size transition), hides the
+                        name/email fields, and shows the upload box with the
+                        default avatars below it. Picking a default or
+                        uploading a photo closes the picker again. */}
+                    <div className="relative shrink-0">
+                      <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
+                        size={avatarPickerOpen ? 120 : 88}
+                        rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-full'}
+                        className="transition-all duration-500 ease-in-out" />
+                      <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
+                        aria-label={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
+                        title={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
+                        className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        {avatarPickerOpen ? <X className="h-3.5 w-3.5" aria-hidden /> : <Pencil className="h-3.5 w-3.5" aria-hidden />}
+                      </button>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <Input label="Full Name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-                      <Input label="Email Address" type="email" value={user.email} disabled />
-                      <p className="text-xs text-muted">To change your email, use Change email under the Security tab.</p>
+                    <div className="min-w-0 flex-1">
+                      {!avatarPickerOpen ? (
+                        <div className="space-y-3">
+                          <Input label="Full Name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                          <Input label="Email Address" type="email" value={user.email} disabled />
+                          <p className="text-xs text-muted">To change your email, use Change email under the Security tab.</p>
+                        </div>
+                      ) : (
+                        <div>
+                          <button type="button" onClick={() => customFileRef.current?.click()}
+                            disabled={avatarSaving || avatarUploading} aria-label="Upload your image"
+                            className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line bg-surface px-4 py-3 text-sm font-semibold text-muted transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+                            <Upload className="h-4 w-4" aria-hidden />
+                            Upload your image
+                          </button>
+                          <p className="mt-2 text-xs text-muted">PNG, JPEG or WebP, up to 5 MB.</p>
+                          {avatarsError ? (
+                            <p className="mt-3 text-sm text-muted">Avatars unavailable — try again later.</p>
+                          ) : avatars === null ? (
+                            <p className="mt-3 text-sm text-muted">Loading avatars…</p>
+                          ) : avatars.length === 0 && !customAvatarTile ? (
+                            <p className="mt-3 text-sm text-muted">No avatars yet.</p>
+                          ) : (
+                            <div className="mt-3 grid grid-cols-5 gap-3" role="radiogroup" aria-label="Choose an avatar">
+                              {customAvatarTile}
+                              {avatars.map((a) => {
+                                const selected = user.avatar_key === a.key;
+                                const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
+                                return (
+                                  <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
+                                    disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
+                                    className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
+                                    {img ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img src={img} alt={a.label || a.key} className="h-full w-full object-cover"
+                                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; (e.currentTarget.nextElementSibling as HTMLElement)?.classList.remove('hidden'); }} />
+                                    ) : null}
+                                    <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
+                                      {((a.label || a.key)[0] || '?').toUpperCase()}
+                                    </span>
+                                    {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <div className="mt-6 border-t border-line pt-5">
-                    <h4 className="font-bold text-ink">Choose an avatar</h4>
-                    <p className="mt-1 text-xs text-muted">Pick one of the illustrated file formats, or upload your own photo — drag to position it and zoom before saving. Your avatar shows next to your name across the site.</p>
-                    {avatarsError ? (
-                      <p className="mt-3 text-sm text-muted">Default avatars are not available yet. Please check back later.</p>
-                    ) : avatars === null ? (
-                      <p className="mt-3 text-sm text-muted">Loading avatars…</p>
-                    ) : avatars.length === 0 ? (
-                      <p className="mt-3 text-sm text-muted">No avatars have been added yet.</p>
-                    ) : (
-                      <div className="mt-3 grid grid-cols-5 gap-3 sm:grid-cols-10" role="radiogroup" aria-label="Choose an avatar">
-                        {customAvatarTile}
-                        {avatars.map((a) => {
-                          const selected = user.avatar_key === a.key;
-                          const img = a.image_url || (a.storage_path ? `/api/${a.storage_path.replace(/^\/+/, '')}` : null);
-                          return (
-                            <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
-                              disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
-                              className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
-                              {img ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img src={img} alt={a.label || a.key} className="h-full w-full object-cover"
-                                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; (e.currentTarget.nextElementSibling as HTMLElement)?.classList.remove('hidden'); }} />
-                              ) : null}
-                              <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
-                                {((a.label || a.key)[0] || '?').toUpperCase()}
-                              </span>
-                              {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white" aria-hidden>✓</span>}
-                            </button>
-                          );
-                        })}
-                        {uploadAvatarTile}
-                      </div>
-                    )}
-                    {(avatarsError || avatars === null || avatars.length === 0) && (
-                      <div className="mt-3 grid grid-cols-5 gap-3 sm:grid-cols-10">
-                        {customAvatarTile}
-                        {uploadAvatarTile}
-                      </div>
-                    )}
-                    <input ref={customFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" tabIndex={-1} aria-hidden
-                      onChange={onCustomAvatarFile} />
-                    <p className="mt-2 text-xs text-muted">Your own photo: PNG, JPEG or WebP, up to 5 MB. Picking a default avatar replaces your upload, and uploading a new photo replaces the default.</p>
-                  </div>
+                  <input ref={customFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" tabIndex={-1} aria-hidden
+                    onChange={onCustomAvatarFile} />
                   <Modal open={editorOpen} onClose={() => { if (!avatarUploading) setEditorOpen(false); }} title="Adjust your avatar">
                     {editorSrc && (
                       <AvatarCropEditor src={editorSrc} saving={avatarUploading}
