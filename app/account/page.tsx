@@ -1013,7 +1013,7 @@ function AccountInner() {
               profile card grows (avatar picker open) — they stay at their
               own height (owner 2026-12-06: "side waly card stretch na
               hoo, ye wasy rhy"). */}
-          <div className="grid items-start gap-4 lg:grid-cols-[1.13fr_0.87fr]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
             {/* Overview profile card — same avatar + pencil working as on
                 the Profile tab (owner 2026-12-06: same working on
                 Overview). The pencil opens the avatar picker right here.
@@ -1078,18 +1078,13 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Rows 2-3 — TWO grids with DIFFERENT ratios, measured from
-              the reference image (owner 2026-12-06, corrected): the
-              design does NOT give Your Plan and Recent Conversions the
-              same width — Recent Conversions is WIDER. Measured from
-              the reference (791px wide): Row 1 gap at x≈441 (Your Plan
-              ≈423px, Usage ≈332px → 1.27:1); Row 2 gap at x≈490
-              (Recent Conversions ≈469px, right column ≈280px → 1.7:1).
-              A single equal-width grid was WRONG and has been reverted.
-              minmax(0,...) lets the tracks shrink below content
-              min-width; min-w-0 on the children removes their
-              automatic minimum-size floor. */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.27fr)_minmax(0,1fr)]">
+          {/* Rows 2-3 — owner's explicit ratios (2026-12-06 02:16):
+              Your Plan 40% / Usage Overview 60% (Row 2) and Recent
+              Conversions 60% / right column 40% (Row 3). Row 1 (profile
+              45% / stats 55%) is set on its own grid above. minmax(0,...)
+              lets the tracks shrink below content min-width; min-w-0 on
+              the children removes their automatic minimum-size floor. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <Card className="acct-plan min-w-0 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
@@ -1140,11 +1135,9 @@ function AccountInner() {
               </div>
             </Card>
           </div>
-          {/* Row 2 — Recent Conversions (WIDER left column, 1.7fr) + the
-              right-column stack (Account Security + Need Help?). The
-              reference gives this row a wider left column than Row 1
-              (measured 1.7:1 vs 1.27:1), so it is a SEPARATE grid. */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          {/* Row 2 — Recent Conversions 60% + the right-column stack
+              40% (owner 2026-12-06 02:16). */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card className="acct-ov min-w-0 p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
