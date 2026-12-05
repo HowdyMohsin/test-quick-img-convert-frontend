@@ -843,6 +843,53 @@ function AccountInner() {
       <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>
     </div>
   ) : null;
+  // Avatar picker grid — shared by the Profile tab and the Overview card
+  // (owner 2026-12-06: same avatar + pencil + settings working on
+  // Overview as on Profile). The "Upload your image" box is a tile
+  // INSIDE the grid at the FIRST position, then the current custom photo
+  // (if any), then the default avatars. Tiles are smaller: 6 columns in
+  // a capped-width grid. The upload tile stays available while the
+  // defaults load or fail, so uploading never depends on the defaults.
+  const avatarPickerGrid = (
+    <div>
+      <div className="mt-3 grid max-w-xl grid-cols-6 gap-3" role="radiogroup" aria-label="Choose an avatar">
+        <button type="button" onClick={() => customFileRef.current?.click()}
+          disabled={avatarSaving || avatarUploading} aria-label="Upload your image" title="Upload your image"
+          className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-line bg-surface text-muted transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
+          <Upload className="h-5 w-5" aria-hidden />
+          <span className="text-[11px] font-semibold leading-none">Upload</span>
+        </button>
+        {customAvatarTile}
+        {avatars?.map((a) => {
+            const selected = user.avatar_key === a.key;
+            const img = a.image_url ? `/api${a.image_url}` : null;
+            return (
+              <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
+                disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
+                className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
+                {img ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={img} alt={a.label || a.key} className="h-full w-full object-cover"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; (e.currentTarget.nextElementSibling as HTMLElement)?.classList.remove('hidden'); }} />
+                ) : null}
+                <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
+                  {((a.label || a.key)[0] || '?').toUpperCase()}
+                </span>
+                {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>}
+              </button>
+            );
+          })}
+      </div>
+      <p className="mt-2 text-xs text-muted">PNG, JPEG or WebP, up to 5 MB.</p>
+      {avatarsError ? (
+        <p className="mt-3 text-sm text-muted">Avatars unavailable — try again later.</p>
+      ) : avatars === null ? (
+        <p className="mt-3 text-sm text-muted">Loading avatars…</p>
+      ) : avatars.length === 0 && !customAvatarTile ? (
+        <p className="mt-3 text-sm text-muted">No avatars yet.</p>
+      ) : null}
+    </div>
+  );
   return <Container className="py-10">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -877,9 +924,25 @@ function AccountInner() {
               beside it (1.13fr / .87fr), not crammed inside the profile
               card. */}
           <div className="grid gap-4 lg:grid-cols-[1.13fr_0.87fr]">
-            <Card className="acct-hero flex min-h-[145px] items-center p-6">
+            {/* Overview profile card — same avatar + pencil working as on
+                the Profile tab (owner 2026-12-06: same working on
+                Overview). The pencil opens the avatar picker right here;
+                "Edit Profile" still goes to the Profile tab for the
+                name/email settings. */}
+            <Card className="acct-hero flex min-h-[145px] flex-col justify-center p-6">
               <div className="flex w-full flex-wrap items-center gap-4">
-              <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email} size={72} />
+              <div className="relative shrink-0">
+                <AvatarImg url={user.avatar_url} name={user.display_name} email={user.email}
+                  size={avatarPickerOpen ? 120 : 72}
+                  rounded={avatarPickerOpen ? 'rounded-lg' : 'rounded-[50%]'}
+                  className="avatar-morph" />
+                <button type="button" onClick={() => setAvatarPickerOpen((o) => !o)}
+                  aria-label={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
+                  title={avatarPickerOpen ? 'Close avatar picker' : 'Change avatar'}
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  {avatarPickerOpen ? <X className="h-3.5 w-3.5" aria-hidden /> : <Pencil className="h-3.5 w-3.5" aria-hidden />}
+                </button>
+              </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-bold text-ink">{user.display_name || 'Account'}</h2>
                 <p className="truncate text-sm text-muted">{user.email}</p>
@@ -887,6 +950,7 @@ function AccountInner() {
               </div>
               <Button variant="secondary" onClick={() => setTab('profile')}>Edit Profile</Button>
               </div>
+              {avatarPickerOpen && <div className="mt-5 w-full">{avatarPickerGrid}</div>}
             </Card>
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
@@ -1525,64 +1589,10 @@ function AccountInner() {
                           <p className="text-xs text-muted">To change your email, use Change email under the Security tab.</p>
                         </div>
                       ) : (
-                        <div>
-                          {/* Avatar grid (owner 2026-12-05 05:30): the
-                              "Upload your image" box is a tile INSIDE the
-                              grid at the FIRST position, then the current
-                              custom photo (if any), then the default
-                              avatars. Tiles are smaller than before: 6
-                              columns in a capped-width grid. The upload
-                              tile stays available while the defaults load
-                              or fail, so uploading never depends on the
-                              defaults list. */}
-                          <div className="mt-3 grid max-w-xl grid-cols-6 gap-3" role="radiogroup" aria-label="Choose an avatar">
-                            <button type="button" onClick={() => customFileRef.current?.click()}
-                              disabled={avatarSaving || avatarUploading} aria-label="Upload your image" title="Upload your image"
-                              className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-card border-2 border-dashed border-line bg-surface text-muted transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50">
-                              <Upload className="h-5 w-5" aria-hidden />
-                              <span className="text-[11px] font-semibold leading-none">Upload</span>
-                            </button>
-                            {customAvatarTile}
-                            {avatars?.map((a) => {
-                                const selected = user.avatar_key === a.key;
-                                const img = a.image_url ? `/api${a.image_url}` : null;
-                                return (
-                                  <button key={a.key} role="radio" aria-checked={selected} aria-label={a.label || a.key}
-                                    disabled={avatarSaving} onClick={() => void pickAvatar(a.key)}
-                                    className={`relative aspect-square w-full overflow-hidden rounded-card border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${selected ? 'border-primary' : 'border-line hover:border-primary/50'}`}>
-                                    {img ? (
-                                      // eslint-disable-next-line @next/next/no-img-element
-                                      <img src={img} alt={a.label || a.key} className="h-full w-full object-cover"
-                                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; (e.currentTarget.nextElementSibling as HTMLElement)?.classList.remove('hidden'); }} />
-                                    ) : null}
-                                    <span aria-hidden className={`${img ? 'hidden' : ''} flex h-full w-full items-center justify-center bg-primary text-lg font-bold text-white`}>
-                                      {((a.label || a.key)[0] || '?').toUpperCase()}
-                                    </span>
-                                    {selected && <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden><Check className="h-3 w-3" aria-hidden /></span>}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                          <p className="mt-2 text-xs text-muted">PNG, JPEG or WebP, up to 5 MB.</p>
-                          {avatarsError ? (
-                            <p className="mt-3 text-sm text-muted">Avatars unavailable — try again later.</p>
-                          ) : avatars === null ? (
-                            <p className="mt-3 text-sm text-muted">Loading avatars…</p>
-                          ) : avatars.length === 0 && !customAvatarTile ? (
-                            <p className="mt-3 text-sm text-muted">No avatars yet.</p>
-                          ) : null}
-                        </div>
+                        avatarPickerGrid
                       )}
                     </div>
                   </div>
-                  <input ref={customFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" tabIndex={-1} aria-hidden
-                    onChange={onCustomAvatarFile} />
-                  <Modal open={editorOpen} onClose={() => { if (!avatarUploading) setEditorOpen(false); }} title="Adjust your avatar">
-                    {editorSrc && (
-                      <AvatarCropEditor src={editorSrc} saving={avatarUploading}
-                        onCancel={() => setEditorOpen(false)} onSave={(blob) => void saveCustomAvatar(blob)} />
-                    )}
-                  </Modal>
                 </Card>
         </div>
       )}
@@ -1676,6 +1686,17 @@ function AccountInner() {
             {previewRow.fileName} · {previewRow.from && previewRow.to ? <FormatPair from={previewRow.from} to={previewRow.to} /> : previewRow.pair}
           </p>
         </div>
+      )}
+    </Modal>
+    {/* Avatar upload + crop editor — page level (not inside the Profile
+        tab) so the avatar picker works from the Overview card too
+        (owner 2026-12-06: same working on Overview as on Profile). */}
+    <input ref={customFileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" tabIndex={-1} aria-hidden
+      onChange={onCustomAvatarFile} />
+    <Modal open={editorOpen} onClose={() => { if (!avatarUploading) setEditorOpen(false); }} title="Adjust your avatar">
+      {editorSrc && (
+        <AvatarCropEditor src={editorSrc} saving={avatarUploading}
+          onCancel={() => setEditorOpen(false)} onSave={(blob) => void saveCustomAvatar(blob)} />
       )}
     </Modal>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
