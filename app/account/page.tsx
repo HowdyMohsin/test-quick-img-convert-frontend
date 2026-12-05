@@ -1013,7 +1013,7 @@ function AccountInner() {
               profile card grows (avatar picker open) — they stay at their
               own height (owner 2026-12-06: "side waly card stretch na
               hoo, ye wasy rhy"). */}
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             {/* Overview profile card — same avatar + pencil working as on
                 the Profile tab (owner 2026-12-06: same working on
                 Overview). The pencil opens the avatar picker right here.
@@ -1078,13 +1078,14 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Rows 2-3 — owner's explicit ratios (2026-12-06 02:16):
-              Your Plan 40% / Usage Overview 60% (Row 2) and Recent
-              Conversions 60% / right column 40% (Row 3). Row 1 (profile
-              45% / stats 55%) is set on its own grid above. minmax(0,...)
-              lets the tracks shrink below content min-width; min-w-0 on
-              the children removes their automatic minimum-size floor. */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          {/* Rows 2-3 — owner's explicit ratios (2026-12-06 02:21, new):
+              Your Plan 45 / Usage Overview 65 (Row 2, fr ratio 45:65)
+              and Recent Conversions 60% / right column 40% (Row 3).
+              Row 1 (profile 50% / stats 50%) is set on its own grid
+              above. minmax(0,...) lets the tracks shrink below content
+              min-width; min-w-0 on the children removes their
+              automatic minimum-size floor. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,45fr)_minmax(0,65fr)]">
             <Card className="acct-plan min-w-0 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
