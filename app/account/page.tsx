@@ -462,7 +462,7 @@ function AccountInner() {
   // Usage Overview range (owner 2026-12-06, reference collage): the
   // "Last 30 Days" selector on the Overview Usage card. Default '30'
   // matches the design.
-  const [usageRange, setUsageRange] = useState<'7' | '30' | 'today'>('30');
+  const [usageRange, setUsageRange] = useState<'7' | '30' | 'today'>('today');
   const [historyPageLoading, setHistoryPageLoading] = useState(false);
 
   // Eye preview: which history row is open in the preview modal, and
@@ -657,15 +657,17 @@ function AccountInner() {
   // range selector drives the donut + legend + progress bar. 'today'
   // uses the authoritative /v1/me usage; '7'/'30' count conversions
   // in that window from the loaded history rows (the history load is
-  // capped at 100 rows, so a very heavy user undercounts — the same
-  // cap the Usage Stats tab already has). The limit scales with the
-  // window: N days x the daily plan limit.
+  // Usage window (owner 2026-12-06: the limit is the DAILY plan limit
+  // — 25 for Free — and must NEVER be multiplied by the number of days.
+  // Daily limits do not accumulate, so a "750" 30-day total is wrong.
+  // The range only changes which window the USED count comes from; the
+  // limit shown is always the daily limit.
   const usageWindow = useMemo(() => {
     if (usageRange === 'today') return { used: usedToday, limit: dailyLimit, days: 1, label: 'today' };
     const days = usageRange === '7' ? 7 : 30;
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
     const used = history.filter((h) => h.createdMs >= cutoff).length;
-    return { used, limit: days * dailyLimit, days, label: `last ${days} days` };
+    return { used, limit: dailyLimit, days, label: `last ${days} days` };
   }, [usageRange, history, usedToday, dailyLimit]);
   const usagePct = usageWindow.limit > 0 ? (usageWindow.used / usageWindow.limit) * 100 : 0;
 
