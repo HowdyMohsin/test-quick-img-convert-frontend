@@ -964,17 +964,17 @@ function AccountInner() {
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip size={40} iconSize={20} className="mx-auto"><RefreshCw className="h-5 w-5" aria-hidden /></IconChip>
-                <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
+                <p className="mt-2 text-xl font-extrabold text-ink">{historyError ? '—' : stats.total}</p>
                 <p className="text-xs font-semibold text-muted">Total Conversions</p>
               </div>
               <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip tone="blue" size={40} iconSize={20} className="mx-auto"><Download className="h-5 w-5" aria-hidden /></IconChip>
-                <p className="mt-2 text-2xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
+                <p className="mt-2 text-xl font-extrabold text-ink">{historyError ? '—' : formatMB(stats.dataBytes)}</p>
                 <p className="text-xs font-semibold text-muted">Data Processed</p>
               </div>
               <div className="acct-stat flex min-h-[136px] flex-col items-center justify-between rounded-xl p-4 text-center">
                 <IconChip tone="amber" size={40} iconSize={20} className="mx-auto"><Crown className="h-5 w-5" aria-hidden /></IconChip>
-                <p className="mt-2 text-2xl font-extrabold text-ink">{planLabel} Plan</p>
+                <p className="mt-2 text-xl font-extrabold text-ink">{planLabel} Plan</p>
                 <p className="text-xs font-semibold text-muted"><Badge tone="success">Active</Badge></p>
               </div>
             </div>
