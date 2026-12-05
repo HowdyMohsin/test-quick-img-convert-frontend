@@ -1075,14 +1075,18 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Row 2 — Your Plan + Usage Overview (reference collage,
-              owner 2026-12-06: exact same design as the image). Your
-              Plan is wider (1.2fr) than Usage Overview (1fr). The plan
-              card keeps the purple gradient; the usage card is the flat
-              dark navy of the reference. Data is REAL (owner's plan +
-              conversion usage) — never the mockup's "Pro Plan" / GB. */}
-          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-            <Card className="acct-plan p-6">
+          {/* Rows 2-3 — ONE grid (owner 2026-12-06: "Your Plan" aur
+              "Recent Conversions" dono same grid me nhi han, "Recent
+              Conversions" bara ha width me). Two separate grids let
+              content min-widths push the columns apart, so the left
+              columns never aligned. A single grid guarantees Your Plan
+              and Recent Conversions share the EXACT same column track
+              (and Usage Overview shares the right track with the
+              Account Security / Need Help? stack). minmax(0,...) lets
+              the tracks shrink below content min-width; min-w-0 on the
+              children removes their automatic minimum-size floor. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+            <Card className="acct-plan min-w-0 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
                   <Crown className="h-5 w-5 text-amber-400" aria-hidden />
@@ -1107,7 +1111,7 @@ function AccountInner() {
                 <Button variant="secondary" onClick={() => setTab('plan')}>View Features</Button>
               </div>
             </Card>
-            <Card className="acct-ov p-6">
+            <Card className="acct-ov min-w-0 p-6">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
@@ -1131,13 +1135,10 @@ function AccountInner() {
                 <div className="mt-5"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" /></div>
               </div>
             </Card>
-          </div>
-          {/* Row 3 — Recent Conversions + a right column stacking Account
-              Security and Need Help? (reference collage, owner 2026-12-06:
-              exact same design as the image). Recent is wider (1.2fr).
-              Rows use REAL thumbnail images of the converted files. */}
-          <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-            <Card className="acct-ov p-6">
+            {/* Row 3 in the SAME grid — Recent Conversions (col 1) + the
+                right-column stack (col 2). Same track as Your Plan, so
+                the widths are identical by construction. */}
+            <Card className="acct-ov min-w-0 p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Clock className="h-5 w-5 text-violet-500 dark:text-violet-400" aria-hidden />
@@ -1172,7 +1173,7 @@ function AccountInner() {
               </ul>
             )}
           </Card>
-          <div className="grid content-start gap-4">
+          <div className="grid min-w-0 content-start gap-4">
             <Card className="acct-ov p-6">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-blue-500 dark:text-blue-400" aria-hidden />
