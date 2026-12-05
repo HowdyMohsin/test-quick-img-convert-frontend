@@ -82,10 +82,17 @@ function PricingInner() {
     if (!sid) { setToast('Payment completed — your plan has been upgraded.'); return; }
     if (confirmedRef.current) return;
     confirmedRef.current = true;
-    apiFetch<{ status?: string; plan?: string }>('/v1/payments/stripe/confirm', { method: 'POST', body: { session_id: sid } })
+    apiFetch<{ status?: string; applied?: string; plan?: string }>('/v1/payments/stripe/confirm', { method: 'POST', body: { session_id: sid } })
       .then((d) => {
-        if (d?.plan) { setToast('Payment completed — your plan has been upgraded.'); fetchMe().then(setMe); }
-        else setToast('Payment completed — your plan has been upgraded.');
+        // Only claim the upgrade when the returned plan is a paid one.
+        // A "free" plan here means the confirm did not apply (e.g. the
+        // session could not be matched), so say so instead of faking it.
+        if (d?.plan && d.plan !== 'free' && d.plan !== 'anonymous') {
+          setToast('Payment completed — your plan has been upgraded.');
+          fetchMe().then(setMe);
+        } else {
+          setToast('Payment completed. If your plan has not updated yet, reload this page in a moment.');
+        }
       })
       .catch(() => setToast('Payment completed. If your plan has not updated yet, reload this page in a moment.'));
   }, [params]);
