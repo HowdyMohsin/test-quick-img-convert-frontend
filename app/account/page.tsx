@@ -70,6 +70,7 @@ const fmtOverviewDate = (ms: number): string => {
 const textOf = (v: unknown): string => (typeof v === 'string' && v ? v : typeof v === 'number' ? String(v) : '—');
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+const pluralConv = (n: number) => `${n} conversion${n === 1 ? '' : 's'}`;
 
 // 2FA setup (owner 2026-12-05 05:32): the manual entry code is the
 // base32 TOTP secret. The backend returns it as `secret`, but a
@@ -462,7 +463,7 @@ function AccountInner() {
   // Usage Overview range (owner 2026-12-06, reference collage): the
   // "Last 30 Days" selector on the Overview Usage card. Default '30'
   // matches the design.
-  const [usageRange, setUsageRange] = useState<'7' | '30' | 'today'>('today');
+  const [usageRange, setUsageRange] = useState<'7' | '30' | 'today'>('30');
   const [historyPageLoading, setHistoryPageLoading] = useState(false);
 
   // Eye preview: which history row is open in the preview modal, and
@@ -1077,17 +1078,18 @@ function AccountInner() {
               </div>
             </div>
           </div>
-          {/* Rows 2-3 — ONE grid (owner 2026-12-06: "Your Plan" aur
-              "Recent Conversions" dono same grid me nhi han, "Recent
-              Conversions" bara ha width me). Two separate grids let
-              content min-widths push the columns apart, so the left
-              columns never aligned. A single grid guarantees Your Plan
-              and Recent Conversions share the EXACT same column track
-              (and Usage Overview shares the right track with the
-              Account Security / Need Help? stack). minmax(0,...) lets
-              the tracks shrink below content min-width; min-w-0 on the
-              children removes their automatic minimum-size floor. */}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          {/* Rows 2-3 — TWO grids with DIFFERENT ratios, measured from
+              the reference image (owner 2026-12-06, corrected): the
+              design does NOT give Your Plan and Recent Conversions the
+              same width — Recent Conversions is WIDER. Measured from
+              the reference (791px wide): Row 1 gap at x≈441 (Your Plan
+              ≈423px, Usage ≈332px → 1.27:1); Row 2 gap at x≈490
+              (Recent Conversions ≈469px, right column ≈280px → 1.7:1).
+              A single equal-width grid was WRONG and has been reverted.
+              minmax(0,...) lets the tracks shrink below content
+              min-width; min-w-0 on the children removes their
+              automatic minimum-size floor. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.27fr)_minmax(0,1fr)]">
             <Card className="acct-plan min-w-0 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-2">
@@ -1099,7 +1101,7 @@ function AccountInner() {
               <div className="mt-3 flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-[28px] font-extrabold leading-tight text-ink">{planLabel} Plan</p>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-violet-100/85">{planDesc}</p>
+                  <p className="mt-1 max-w-[320px] text-sm text-slate-600 dark:text-violet-100/85">{planDesc}</p>
                 </div>
                 {/* Gold 3D crown image (generated, transparent PNG) — the
                     reference shows a large crown image on the right, not
@@ -1127,19 +1129,22 @@ function AccountInner() {
                 </select>
               </div>
               <div className="mt-4">
-                <Donut pct={usagePct} size={150} gradient centerTop={`${clampPct(usagePct)}%`}
+                <Donut pct={usagePct} size={180} gradient centerTop={`${clampPct(usagePct)}%`}
                   centerTopClass="text-2xl font-extrabold"
                   centerBottom={usageRange === 'today' ? 'of daily limit' : `of ${usageWindow.limit} total`}
                   legend={[
-                    { label: 'Used', value: `${usageWindow.used} conversions`, dot: '#3b82f6' },
-                    { label: 'Remaining', value: `${Math.max(0, usageWindow.limit - usageWindow.used)} conversions`, dot: '#64748b' },
+                    { label: 'Used', value: pluralConv(usageWindow.used), dot: '#3b82f6' },
+                    { label: 'Remaining', value: pluralConv(Math.max(0, usageWindow.limit - usageWindow.used)), dot: '#64748b' },
                   ]} />
-                <div className="mt-5"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" /></div>
+                <div className="mt-4"><Progress value={usageWindow.used} max={usageWindow.limit} label="" barClassName="bg-gradient-to-r from-blue-500 to-sky-400" trackClassName="bg-slate-200 dark:bg-slate-700" heightClassName="h-3" /></div>
               </div>
             </Card>
-            {/* Row 3 in the SAME grid — Recent Conversions (col 1) + the
-                right-column stack (col 2). Same track as Your Plan, so
-                the widths are identical by construction. */}
+          </div>
+          {/* Row 2 — Recent Conversions (WIDER left column, 1.7fr) + the
+              right-column stack (Account Security + Need Help?). The
+              reference gives this row a wider left column than Row 1
+              (measured 1.7:1 vs 1.27:1), so it is a SEPARATE grid. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <Card className="acct-ov min-w-0 p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

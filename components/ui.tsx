@@ -215,11 +215,11 @@ export function Tooltip({ label, children }: { label: string; children: React.Re
 // A null value renders an indeterminate bar (an animated segment, no
 // percentage): used while a job is queued/waiting, where no honest
 // percentage exists yet. Never show a made-up number.
-export function Progress({ value, max = 100, label, barClassName = 'bg-primary' }: { value: number | null; max?: number; label?: string; barClassName?: string }) {
+export function Progress({ value, max = 100, label, barClassName = 'bg-primary', trackClassName = 'bg-soft', heightClassName = 'h-2' }: { value: number | null; max?: number; label?: string; barClassName?: string; trackClassName?: string; heightClassName?: string }) {
   if (value == null) {
     return <div>
       {label && <div className="mb-1 text-xs text-muted"><span>{label}</span></div>}
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-soft" role="progressbar" aria-label={label}>
+      <div className={`relative ${heightClassName} w-full overflow-hidden rounded-full ${trackClassName}`} role="progressbar" aria-label={label}>
         <div className="absolute top-0 h-full w-2/5 animate-progress-slide rounded-full bg-primary" />
       </div>
     </div>;
@@ -227,7 +227,7 @@ export function Progress({ value, max = 100, label, barClassName = 'bg-primary' 
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return <div>
     {label && <div className="mb-1 flex justify-between text-xs text-muted"><span>{label}</span><span>{Math.round(pct)}%</span></div>}
-    <div className="h-2 w-full overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={`${heightClassName} w-full overflow-hidden rounded-full ${trackClassName}`} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <div className={`h-full rounded-full transition-all ${barClassName}`} style={{ width: `${pct}%` }} />
     </div>
   </div>;
