@@ -402,7 +402,9 @@ function LoginInner() {
           <div className="flex justify-center text-[13px]">
             <button type="button" onClick={sendEmailOtp} disabled={emailOtpSending || emailOtpCooldown > 0} className="font-semibold text-[#0b52c4] dark:text-[#8ab4f8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b52c4] dark:focus-visible:ring-[#8ab4f8] disabled:opacity-60 disabled:no-underline">{emailOtpSending ? 'Sending…' : emailOtpSent ? (emailOtpCooldown > 0 ? `Resend email OTP in ${emailOtpCooldown}s` : 'Resend email OTP') : 'email OTP verify'}</button>
           </div>
-          <p className="text-[12.5px] text-muted">Lost your authenticator app? Enter one of your recovery codes here.</p>
+          <div className="rounded-[14px] border border-[#c7dbfa] bg-[#e8f0fe] px-4 py-3.5 text-center dark:border-blue-900 dark:bg-blue-950/50">
+            <p className="text-[12.5px] text-[#1e40af] dark:text-blue-200">Lost your authenticator app? Enter one of your recovery codes here.</p>
+          </div>
           <div className="mt-1.5 flex flex-wrap justify-center gap-3.5">
             <AuthPill type="submit" loading={twoFactorLoading}>Verify &amp; sign in</AuthPill>
           </div>
