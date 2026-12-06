@@ -511,6 +511,17 @@ function AccountInner() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [payments, setPayments] = useState<any[]>([]);
   const [paymentsError, setPaymentsError] = useState(false);
+  // Item 12 (owner order 2026-12-06): saved card + auto-renewal.
+  // GET /v1/payments/card returns {card: {brand, last4, exp_month,
+  // exp_year} | null} — null while Stripe is unconfigured, which is
+  // the expected state until the owner adds the keys in admin.
+  const [card, setCard] = useState<any | null>(null);
+  const [cardLoaded, setCardLoaded] = useState(false);
+  // Auto-renewal: null = no active subscription / not loaded yet.
+  const [autoRenew, setAutoRenew] = useState<boolean | null>(null);
+  const [autoRenewSaving, setAutoRenewSaving] = useState(false);
+  const [removeCardConfirm, setRemoveCardConfirm] = useState(false);
+  const [removingCard, setRemovingCard] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deletePw, setDeletePw] = useState('');
@@ -674,6 +685,12 @@ function AccountInner() {
         setPayments(toArray(Array.isArray(d) ? d : d.payments));
       } else setPaymentsError(true);
     }).catch(() => setPaymentsError(true));
+    // Saved card (Item 12): a 404 (endpoint not live yet) or any
+    // failure means "no card shown" — never break the page. Stripe
+    // unconfigured also returns {card: null} here.
+    fetch('/api/v1/payments/card', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => {
+      setCard(d && d.card && typeof d.card === 'object' ? d.card : null); setCardLoaded(true);
+    }).catch(() => { setCard(null); setCardLoaded(true); });
     fetchAvatars().then((list) => {
       if (list === null) { setAvatarsError(true); setAvatars([]); }
       else setAvatars(list);
@@ -683,6 +700,17 @@ function AccountInner() {
       if (r.status === 404) { setTwoFaAvailable(false); return null; }
       return r.ok ? r.json() : null;
     }).then((d) => { if (d && typeof d.enabled === 'boolean') setTwoFaEnabled(d.enabled); }).catch(() => { setTwoFaAvailable(false); });
+  }, [me]);
+  // Auto-renewal state (Item 12) derives from /v1/me's subscription:
+  // an explicit auto_renew flag when the backend sends one, otherwise
+  // an active subscription that is NOT set to cancel at period end is
+  // auto-renewing. No active subscription → null (toggle hidden).
+  useEffect(() => {
+    const s: any = me?.subscription;
+    if (!s) { setAutoRenew(null); return; }
+    if (typeof s.auto_renew === 'boolean') setAutoRenew(s.auto_renew);
+    else if (s.status === 'active') setAutoRenew(!s.cancel_at_period_end);
+    else setAutoRenew(null);
   }, [me]);
   useEffect(() => {
     if (tab !== 'notifications' || !me) return;
@@ -866,6 +894,40 @@ function AccountInner() {
       if (e?.code === 'no_active_subscription') setToast("You don't have an active subscription to cancel.");
       else setToast(e?.message || 'Could not cancel the subscription.');
     }
+  };
+  // Item 12 — auto-renewal toggle: POST /v1/payments/subscription/
+  // auto-renew {auto_renew} → {auto_renew, cancel_at_period_end, ...}.
+  // The UI follows the RETURNED state, never the optimistic guess.
+  // apiFetch already turns backend errors into friendly messages.
+  const toggleAutoRenew = async (v: boolean) => {
+    if (autoRenewSaving) return;
+    setAutoRenewSaving(true);
+    try {
+      const res: any = await apiFetch('/v1/payments/subscription/auto-renew', { method: 'POST', body: { auto_renew: v } });
+      const next = typeof res?.auto_renew === 'boolean' ? res.auto_renew : v;
+      setAutoRenew(next);
+      setMe((m) => (m && m.subscription ? { ...m, subscription: { ...m.subscription, auto_renew: next, cancel_at_period_end: typeof res?.cancel_at_period_end === 'boolean' ? res.cancel_at_period_end : m.subscription.cancel_at_period_end } } : m));
+      setToast(next ? 'Auto-renewal is on — your card will be charged automatically each period.' : 'Auto-renewal is off — no auto-charge; you renew manually.');
+    } catch (e: any) { setToast(e?.message || 'Could not change auto-renewal. Please try again.'); }
+    finally { setAutoRenewSaving(false); }
+  };
+  // Item 12 — remove saved card: DELETE /v1/payments/card →
+  // {removed: true, auto_renew}. Removing the card turns auto-renewal
+  // OFF (the modal warns first) — a subscription must never be left
+  // auto-renewing with no payment method.
+  const removeCard = async () => {
+    if (removingCard) return;
+    setRemovingCard(true);
+    try {
+      const res: any = await apiFetch('/v1/payments/card', { method: 'DELETE' });
+      setCard(null);
+      const next = typeof res?.auto_renew === 'boolean' ? res.auto_renew : false;
+      setAutoRenew(next);
+      setMe((m) => (m && m.subscription ? { ...m, subscription: { ...m.subscription, auto_renew: next } } : m));
+      setRemoveCardConfirm(false);
+      setToast('Your card was removed. Auto-renewal is now off.');
+    } catch (e: any) { setToast(e?.message || 'Could not remove the card. Please try again.'); }
+    finally { setRemovingCard(false); }
   };
   const signOut = async () => {
     if (signingOut) return;
@@ -1378,6 +1440,19 @@ function AccountInner() {
               )}
             </div>
             {me?.subscription?.cancel_at_period_end && <p className="mt-3 text-sm font-semibold text-warn">Cancels at period end.</p>}
+            {me?.subscription?.status === 'active' ? (
+              <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
+                <div>
+                  <p className="text-sm font-semibold text-ink">Auto-renewal</p>
+                  <p className="text-xs text-muted">{autoRenew === null ? 'Loading…' : autoRenew ? 'On — your card is charged automatically each period.' : 'Off — no auto-charge; you renew manually.'}</p>
+                </div>
+                <div className={autoRenewSaving ? 'pointer-events-none opacity-50' : ''}>
+                  <Switch checked={autoRenew === true} onChange={(v) => void toggleAutoRenew(v)} label="Auto-renewal" />
+                </div>
+              </div>
+            ) : (
+              <p className="mt-5 border-t border-line pt-4 text-xs text-muted">Auto-renewal is available once you have an active subscription.</p>
+            )}
           </Card>
           <Card className="acct-card p-6">
             <div className="flex items-center gap-2.5">
@@ -1416,6 +1491,20 @@ function AccountInner() {
             <p className="mt-1 text-sm text-muted">
               We do not store cards. Payments go through Stripe, Paddle or Lemon Squeezy at checkout, plus Payoneer. Your payment history is listed above.
             </p>
+            {!cardLoaded ? (
+              <p className="mt-4 text-sm text-muted">Loading your saved card…</p>
+            ) : card && typeof card.last4 === 'string' ? (
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-card border border-line bg-soft p-4">
+                <IconChip size={36} iconSize={18}><CreditCard className="h-[18px] w-[18px]" aria-hidden /></IconChip>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-ink">{typeof card.brand === 'string' && card.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1) : 'Card'} •••• {card.last4}</p>
+                  <p className="text-sm text-muted">{typeof card.exp_month === 'number' && typeof card.exp_year === 'number' ? `Expires ${String(card.exp_month).padStart(2, '0')}/${card.exp_year}` : 'Expiry not shown'}</p>
+                </div>
+                <Button variant="secondary" onClick={() => setRemoveCardConfirm(true)}>Remove card</Button>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-muted">No card saved. Your card is saved automatically when you pay by card at checkout.</p>
+            )}
             <Link href="/pricing" className="mt-3 inline-flex items-center gap-1.5 rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Manage Payment Methods <ArrowRight className="h-4 w-4" aria-hidden /></Link>
           </Card>
         </div>
@@ -1866,6 +1955,13 @@ function AccountInner() {
     <Modal open={cancelConfirm} onClose={() => setCancelConfirm(false)} title="Cancel subscription?">
       <p className="text-sm text-muted">Your plan stays active until the end of the current period, then you move to the free plan.</p>
       <div className="mt-5 flex gap-2"><Button variant="danger" onClick={cancelSubscription}>Cancel at period end</Button><Button variant="secondary" onClick={() => setCancelConfirm(false)}>Keep my plan</Button></div>
+    </Modal>
+    {/* Item 12 — remove card: warn when auto-renew is ON, because
+        removing the card turns auto-renewal OFF with it. */}
+    <Modal open={removeCardConfirm} onClose={() => { if (!removingCard) setRemoveCardConfirm(false); }} title="Remove saved card?">
+      <p className="text-sm text-muted">Your saved card will be removed and can no longer be charged.</p>
+      {autoRenew === true && <p className="mt-2 text-sm font-semibold text-warn">Auto-renewal is currently ON — removing your card will turn auto-renewal OFF, so your subscription will not renew automatically.</p>}
+      <div className="mt-5 flex gap-2"><Button variant="danger" loading={removingCard} onClick={removeCard}>Remove card</Button><Button variant="secondary" onClick={() => setRemoveCardConfirm(false)}>Keep my card</Button></div>
     </Modal>
     {/* Disable 2FA confirm: the backend requires the current TOTP code
         OR the account password — either one proves it is really you. */}
