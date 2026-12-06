@@ -14,7 +14,8 @@ export default function ContactPage() {
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('General question');
   const [planRequested, setPlanRequested] = useState<'basic' | 'pro'>('basic');
-  const [reference, setReference] = useState('');
+  const [paymentId, setPaymentId] = useState('');
+  const [receiptNo, setReceiptNo] = useState('');
   const [message, setMessage] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [sent, setSent] = useState(false);
@@ -43,11 +44,13 @@ export default function ContactPage() {
     setLoading(true);
     try {
       if (isPlanRequest) {
-        // Plan-request body per the 2026-12-06 contract (backend agent
-        // builds the same): no topic, plan_requested is the plan id.
-        // The reference is optional — sent as an empty string when the
-        // user has none, so the backend always sees the field.
-        await apiFetch('/v1/contact', { method: 'POST', body: { name: name.trim(), email: email.trim(), plan_requested: planRequested, reference: reference.trim(), message: message.trim() } });
+        // Plan-request body per the 2026-12-06 contract (owner order,
+        // backend agent builds the same): no topic, plan_requested is
+        // the plan id, and the payment identifiers are TWO explicit
+        // optional fields — payment_id (e.g. sub_...) and receipt_no.
+        // Both are sent (empty string when the user has none) so the
+        // backend always sees the fields.
+        await apiFetch('/v1/contact', { method: 'POST', body: { name: name.trim(), email: email.trim(), plan_requested: planRequested, payment_id: paymentId.trim(), receipt_no: receiptNo.trim(), message: message.trim() } });
         setSentPlanRequest(true);
       } else {
         await apiFetch('/v1/contact', { method: 'POST', body: { name, email, topic, message, website: honeypot } });
@@ -78,7 +81,8 @@ export default function ContactPage() {
             <Select label="Plan requested" value={planRequested} onChange={(e) => setPlanRequested(e.target.value as 'basic' | 'pro')}>
               <option value="basic">Basic</option><option value="pro">Pro</option>
             </Select>
-            <Input label="Reference (optional)" placeholder="Stripe subscription ID, receipt no., or transaction reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+            <Input label="Payment / Subscription ID (optional)" placeholder="e.g. sub_1UjMmJFIpg04Nfr3kVGL23DC" value={paymentId} onChange={(e) => setPaymentId(e.target.value)} />
+            <Input label="Receipt no. (optional)" placeholder="e.g. QIC-2026-0001" value={receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
             <p className="-mt-2 text-xs text-muted">Lost your plan after an account reset? Tell us which plan you had — we will verify it and restore it manually. Nothing is upgraded automatically.</p>
           </>)}
           <Textarea label="Message" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} />
