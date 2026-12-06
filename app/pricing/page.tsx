@@ -47,6 +47,10 @@ function PricingInner() {
   const [interval, setInterval] = useState<'monthly' | 'yearly'>('monthly');
   const [plans, setPlans] = useState<Plan[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
+  // Whether the providers list has been fetched yet. A click on Upgrade
+  // before the fetch returns must NOT be treated as "0 providers" —
+  // startCheckout waits for the fetch first (see ensureProviders).
+  const [providersLoaded, setProvidersLoaded] = useState(false);
   const [coupon, setCoupon] = useState('');
   const [couponInfo, setCouponInfo] = useState<any>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -63,8 +67,8 @@ function PricingInner() {
       .catch(() => setLoading(false));
     fetch('/api/v1/payments/config', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.providers) setProviders(d.providers); })
-      .catch(() => {});
+      .then((d) => { if (d?.providers) setProviders(d.providers); setProvidersLoaded(true); })
+      .catch(() => setProvidersLoaded(true));
   }, []);
 
   // Confirm a Stripe Checkout session once, so the plan upgrades even
@@ -110,7 +114,29 @@ function PricingInner() {
     } catch (e: any) { setToast(e?.message || 'Coupon could not be validated.'); }
   };
 
-  const startCheckout = (p: Plan) => {
+  // Payment provider selection (owner order 2026-12-06):
+  // - MORE THAN ONE active provider: ASK which one (picker modal).
+  // - EXACTLY ONE: go DIRECTLY to that provider, no picker.
+  // - ZERO: friendly message, no broken picker, no raw error.
+  // The list comes from the backend config endpoint (active = enabled
+  // AND configured). ensureProviders waits for the fetch when the user
+  // clicks before it returned, so a slow fetch is never mistaken for 0.
+  const ensureProviders = async (): Promise<any[]> => {
+    if (providersLoaded) return providers;
+    try {
+      const r = await fetch('/api/v1/payments/config', { credentials: 'include' });
+      const d = r.ok ? await r.json() : null;
+      const list = Array.isArray(d?.providers) ? d.providers : providers;
+      setProviders(list);
+      setProvidersLoaded(true);
+      return list;
+    } catch {
+      setProvidersLoaded(true);
+      return providers;
+    }
+  };
+
+  const startCheckout = async (p: Plan) => {
     // Signed-out visitors: "Get started free" goes to registration,
     // paid plans go to sign-in (both return to /pricing afterwards).
     if (!me?.user) { router.push(p.id === 'free' ? `/login?mode=register&next=/pricing` : `/login?next=/pricing`); return; }
@@ -118,16 +144,23 @@ function PricingInner() {
     // exists until the email is verified, so anyone who reaches
     // checkout is already verified — there is no verification gate
     // here.
+    const active = await ensureProviders();
+    if (active.length === 1) {
+      // Exactly one provider: straight to its payment flow, no picker.
+      await runCheckout(p, active[0]);
+      return;
+    }
+    // Zero providers: open the modal with the friendly message.
+    // More than one: open the modal with the provider picker.
+    setProviderKey('');
     setPicker(p);
   };
 
-  const confirmProvider = async () => {
-    if (!picker || !providerKey) return;
-    const provider = providers.find((x) => x.key === providerKey);
-    if (!provider) return;
+  const runCheckout = async (plan: Plan, provider: any) => {
+    if (!plan || !provider) return;
     try {
       if (provider.flow === 'auto') {
-        const res = await apiFetch<any>('/v1/payments/checkout', { method: 'POST', body: { plan: picker.id, interval, provider: providerKey, coupon: couponInfo?.code } });
+        const res = await apiFetch<any>('/v1/payments/checkout', { method: 'POST', body: { plan: plan.id, interval, provider: provider.key, coupon: couponInfo?.code } });
         // Paddle opens its own overlay (sandbox when the stored token is
         // a test token); Stripe / Lemon Squeezy redirect to a hosted URL.
         if (res.mode === 'paddle_js') { await openPaddleCheckout(res, me?.user?.email); return; }
@@ -143,6 +176,13 @@ function PricingInner() {
         setToast('The payment page opened in a new tab.');
       }
     } catch (e: any) { setToast(e?.message || 'Checkout could not be started.'); }
+  };
+
+  const confirmProvider = async () => {
+    if (!picker || !providerKey) return;
+    const provider = providers.find((x) => x.key === providerKey);
+    if (!provider) return;
+    await runCheckout(picker, provider);
   };
 
   const planCards = plans.length ? plans : [
@@ -202,7 +242,11 @@ function PricingInner() {
     </div>
     {couponInfo && <p className="mt-2 text-center text-sm font-semibold text-success">Coupon {couponInfo.code} applied — {couponInfo.type === 'percent' ? `${couponInfo.value}% off` : `$${couponInfo.value / 100} off`} the first payment.</p>}
 
-    <p className="mt-6 text-center text-sm text-muted">Payments through Stripe, Paddle and Lemon Squeezy activate instantly.</p>
+    <p className="mt-6 text-center text-sm text-muted">{providersLoaded
+      ? (providers.length
+        ? `Payments through ${providers.map((p) => p.label).join(', ')} activate instantly.`
+        : 'No payment provider is configured yet — payments will open once one is set up.')
+      : 'Payments through Stripe, Paddle and Lemon Squeezy activate instantly.'}</p>
 
     <section className="mt-12">
       <h2 className="text-2xl font-extrabold text-ink">Pricing FAQ</h2>
@@ -214,9 +258,10 @@ function PricingInner() {
       ]} /></div>
     </section>
 
-    <Modal open={!!picker} onClose={() => setPicker(null)} title={`Choose how to pay — ${picker?.name}`}>
+    <Modal open={!!picker} onClose={() => setPicker(null)} title={providers.length === 0 ? `Upgrade to ${picker?.name}` : `Choose how to pay — ${picker?.name}`}>
       <p className="text-sm text-muted">Plan: <strong className="text-ink">{picker?.name}</strong> · {interval} · <strong className="text-ink">${picker ? price(picker) : 0}</strong></p>
-      {providers.length === 0 && <p className="mt-4 text-sm text-muted">Payment providers are being configured. Please check back shortly or contact support.</p>}
+      {providers.length === 0 && <p className="mt-4 text-sm text-muted">No payment provider is configured yet — please check back shortly or contact support. No payment can be taken right now.</p>}
+      {providers.length > 1 && (
       <div className="mt-4 space-y-2" role="radiogroup" aria-label="Payment provider">
         {providers.map((p) => (
           <label key={p.key} className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 ${providerKey === p.key ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
@@ -229,9 +274,10 @@ function PricingInner() {
           </label>
         ))}
       </div>
+      )}
       <div className="mt-5 flex gap-2">
-        <Button disabled={!providerKey} onClick={confirmProvider}>Continue</Button>
-        <Button variant="secondary" onClick={() => setPicker(null)}>Cancel</Button>
+        {providers.length > 1 && <Button disabled={!providerKey} onClick={confirmProvider}>Continue</Button>}
+        <Button variant="secondary" onClick={() => setPicker(null)}>{providers.length === 0 ? 'Close' : 'Cancel'}</Button>
       </div>
     </Modal>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
