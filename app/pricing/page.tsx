@@ -37,7 +37,17 @@ async function openPaddleCheckout(res: any, email?: string | null): Promise<void
     items: [{ priceId: res.price_id, quantity: 1 }],
     ...(email ? { customer: { email } } : {}),
     customData: res.custom_data || {},
-    settings: { successUrl: `${window.location.origin}/pricing?success=1` },
+    settings: {
+      successUrl: `${window.location.origin}/pricing?success=1`,
+      // Theme: our site is light — open the checkout in light mode so it
+      // matches (Paddle defaults to light; this makes it explicit).
+      // NOTE: the Continue-button colour is NOT settable here. The overlay
+      // checkout uses the account's brand colour, set in the Paddle
+      // dashboard: Checkout > Checkout configuration > Styling tab >
+      // Overall > Brand color (#1E3A8A). The 50+ Styling options only
+      // affect inline/hosted checkouts, not this overlay.
+      theme: 'light',
+    },
   });
 }
 
