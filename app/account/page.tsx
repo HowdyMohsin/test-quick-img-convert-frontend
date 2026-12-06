@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, BarChart3, Bell, BookOpen, Calendar, Check, CheckCircle2, Clock, CreditCard, Crown, Download, Eye, FileText, Headphones, History, Home, Laptop, LayoutGrid, Lock, LogOut, Mail, MessageCircle, Newspaper, Pencil, PieChart, RefreshCw, ShieldCheck, Upload, User, X, ZoomIn, ZoomOut } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import {
-  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray,
+  apiFetch, fetchAvatars, fetchMe, fetchNotifications, formatBytes, formatMB, notifyMeChanged, timeAgo, toArray, truncateMiddle,
   type AvatarOption, type MeResponse,
 } from '@/lib/api';
 import { Accordion, Badge, Button, Card, Container, CopyField, Input, Modal, PasswordField, Progress, Select, Switch, Tabs, Toast } from '@/components/ui';
@@ -71,6 +71,34 @@ const textOf = (v: unknown): string => (typeof v === 'string' && v ? v : typeof 
 const numOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const pluralConv = (n: number) => `${n} conversion${n === 1 ? '' : 's'}`;
+
+// Payment History IDs (owner order 2026-12-06): the user's EMAIL and
+// PAYMENT ID are the main identifiers the owner checks against Stripe +
+// admin records, so every payment row shows its subscription/payment ID
+// and receipt reference, copyable. The backend returns these on
+// GET /v1/payments/history as subscription/payment ID + receipt_no;
+// field names are read tolerantly (new names first, older aliases
+// after) so the table works before and after the backend lands.
+const paymentIdOf = (p: any): string => [p?.subscription_id, p?.payment_id, p?.provider_subscription_id, p?.stripe_subscription_id, p?.provider_payment_id, p?.id]
+  .find((v) => typeof v === 'string' && v) || '';
+const receiptOf = (p: any): string => [p?.receipt_no, p?.receipt_number, p?.receipt_id, p?.receipt]
+  .find((v) => typeof v === 'string' && v) || '';
+// Current subscription ID from /v1/me (same tolerant read: the backend
+// exposes it as subscription_id / stripe_subscription_id / id).
+const subscriptionIdOf = (s: any): string => [s?.subscription_id, s?.stripe_subscription_id, s?.provider_subscription_id, s?.id]
+  .find((v) => typeof v === 'string' && v) || '';
+
+// Small copyable ID cell for the Payment History table: the full value
+// sits in the title attr, the cell shows a truncated mono value, and
+// Copy puts the FULL value on the clipboard.
+function CopyIdCell({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return <span className="inline-flex items-center gap-1.5">
+    <code className="font-mono text-xs text-ink" title={value}>{truncateMiddle(value, 18)}</code>
+    <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard unavailable — the text stays selectable */ } }}
+      className="shrink-0 rounded text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{copied ? 'Copied' : 'Copy'}</button>
+  </span>;
+}
 
 // 2FA setup (owner 2026-12-05 05:32): the manual entry code is the
 // base32 TOTP secret. The backend returns it as `secret`, but a
@@ -1334,6 +1362,11 @@ function AccountInner() {
               {PLAN_PRICES[planId] ? `${PLAN_PRICES[planId]}/month` : ''} · {dailyLimit} conversions per day
               {me?.subscription?.current_period_end ? ` · next billing ${fmtDate(me.subscription.current_period_end)}` : ''}
             </p>
+            {subscriptionIdOf(me?.subscription) && (
+              <div className="mt-4">
+                <CopyField label="Subscription ID" value={subscriptionIdOf(me.subscription)} />
+              </div>
+            )}
             <ul className="mt-4 space-y-2 text-sm text-muted">
               {planFeatures.map((f) => <li key={f} className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />{f}</li>)}
             </ul>
@@ -1357,8 +1390,8 @@ function AccountInner() {
               <p className="mt-2 text-sm text-muted">No payments yet.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[420px] text-left text-sm">
-                  <thead><tr className="border-b border-line text-muted"><th className="py-2">Date</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead>
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead><tr className="border-b border-line text-muted"><th className="py-2">Date</th><th>Plan</th><th>Amount</th><th>Status</th><th>Payment ID</th><th>Receipt</th></tr></thead>
                   <tbody>
                     {payments.slice(0, 20).map((p: any, i: number) => (
                       <tr key={p.id || i} className="border-b border-line">
@@ -1366,6 +1399,8 @@ function AccountInner() {
                         <td className="font-semibold text-ink">{PLAN_LABELS[String(p.plan_id || p.plan || '').toLowerCase()] || textOf(p.plan_id || p.plan)}</td>
                         <td className="text-muted">{p.display_amount || (typeof p.amount_cents === 'number' ? `$${(p.amount_cents / 100).toFixed(2)}` : '—')}</td>
                         <td><Badge tone={p.status === 'approved' || p.status === 'paid' ? 'success' : p.status === 'pending' ? 'warn' : 'soft'}>{textOf(p.status)}</Badge></td>
+                        <td className="py-2.5">{paymentIdOf(p) ? <CopyIdCell value={paymentIdOf(p)} /> : <span className="text-muted">—</span>}</td>
+                        <td className="py-2.5">{receiptOf(p) ? <CopyIdCell value={receiptOf(p)} /> : <span className="text-muted">—</span>}</td>
                       </tr>
                     ))}
                   </tbody>
