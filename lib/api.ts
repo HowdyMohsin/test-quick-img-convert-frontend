@@ -261,6 +261,22 @@ export async function fetchSite(): Promise<any> {
   } catch { return null; }
 }
 
+// GET /v1/site-status — maintenance gate (owner order 2026-12-06).
+// Returns {maintenance, allowed}; allowed=true only for an admin session
+// or the owner. The endpoint may not exist yet (404) or the backend may
+// be asleep — null means "unknown", and callers must FAIL OPEN (render
+// the site normally) so a missing/slow endpoint can never take the site
+// down. Only an explicit {maintenance: true, allowed: false} blocks.
+export interface SiteStatus { maintenance: boolean; allowed: boolean }
+export async function fetchSiteStatus(): Promise<SiteStatus | null> {
+  try {
+    const res = await fetch('/api/v1/site-status', { credentials: 'include' });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return { maintenance: !!d?.maintenance, allowed: !!d?.allowed };
+  } catch { return null; }
+}
+
 // GET /v1/features — which converter features this plan may use. The
 // backend enforces the same flags (403 feature_locked), so a failed or
 // stale fetch must never unlock a paid feature: null means "unknown",

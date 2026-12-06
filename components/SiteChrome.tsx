@@ -4,14 +4,42 @@ import { Header, AnnouncementBar, useMe } from './Header';
 import { Footer } from './Footer';
 import { ConsentBar } from './ConsentBar';
 import { ExitPopup } from './Popups';
+import { MaintenancePage } from './MaintenancePage';
+import { fetchSiteStatus } from '@/lib/api';
 import { usePathname } from 'next/navigation';
 
 const NO_CHROME_POPUP = ['/login', '/account', '/forgot-password', '/reset-password', '/verify-email', '/privacy-policy', '/terms'];
+
+// Auth pages are exempt from the maintenance gate: a signed-out owner
+// must be able to reach /login and sign in (which is what makes
+// allowed=true) while maintenance is on.
+const AUTH_PATHS = ['/login', '/forgot-password', '/reset-password', '/verify-email'];
 
 export function SiteChrome({ children }: { children: React.ReactNode }) {
   const { me, loaded, refresh } = useMe();
   const pathname = usePathname();
   const [announcement, setAnnouncement] = useState<string | null>(null);
+  // Maintenance gate (owner order 2026-12-06): GET /v1/site-status on
+  // load. maintenance==true AND allowed==false renders the maintenance
+  // page instead of the whole site (header/footer included). Any other
+  // outcome — maintenance off, allowed owner/admin, endpoint missing
+  // (404), network failure, or a slow backend — renders the site
+  // normally (fail open). The status starts unknown and the site renders
+  // underneath; a slow fetch resolves to normal after 3 s at the latest
+  // so the gate can never leave visitors staring at a blank page while
+  // the backend wakes up.
+  const [maintenanceBlocked, setMaintenanceBlocked] = useState(false);
+  useEffect(() => {
+    if (AUTH_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) { setMaintenanceBlocked(false); return; }
+    let live = true;
+    const timer = setTimeout(() => { if (live) setMaintenanceBlocked(false); }, 3000);
+    fetchSiteStatus().then((s) => {
+      if (!live) return;
+      clearTimeout(timer);
+      setMaintenanceBlocked(!!s && s.maintenance && !s.allowed);
+    });
+    return () => { live = false; clearTimeout(timer); };
+  }, [pathname]);
   // Re-fetch the session on navigation: after a login the header must
   // show the signed-in state on the very next page, not keep the stale
   // logged-out links from the previous page.
@@ -23,9 +51,13 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, []);
   const showExit = (pathname === '/' || pathname === '/pricing') && !NO_CHROME_POPUP.includes(pathname);
+  if (maintenanceBlocked) return <MaintenancePage />;
   return <>
     <AnnouncementBar text={announcement} />
-    <Header me={me} loaded={loaded} />
+    {/* Transparent header over the dark hero on the home page only
+        (CloudConvert-style hero, owner order 2026-12-06); every other
+        page keeps the normal sticky header. */}
+    <Header me={me} loaded={loaded} overlay={pathname === '/'} />
     <main className="min-h-[60vh]">{children}</main>
     <Footer />
     <ConsentBar />
