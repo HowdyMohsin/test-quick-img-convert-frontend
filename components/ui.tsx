@@ -34,7 +34,7 @@ export function Button({ children, variant = 'primary', loading, disabled, class
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; loading?: boolean }) {
   const base = 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-card px-5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
   const styles = {
-    primary: 'bg-primary text-white hover:bg-primaryDark',
+    primary: 'bg-primaryBtn text-white hover:bg-primaryDark',
     secondary: 'bg-soft text-ink hover:bg-line border border-line',
     ghost: 'text-primary hover:bg-soft',
     danger: 'bg-danger text-white hover:bg-red-700',

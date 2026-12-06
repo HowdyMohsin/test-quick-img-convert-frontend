@@ -6,13 +6,16 @@
    dark color scheme. Tailwind's `dark:` variants use the same media query
    (darkMode: 'media' in tailwind.config.js), so the whole site — light and
    dark — follows the system theme automatically, with no toggle and no JS.
-   The indigo primary is one step lighter in dark mode (#6366F1) so indigo
-   text stays readable on the dark surface while white button text on it
-   keeps ~4.5:1 contrast. */
+   Primary is #1E3A8A (dark blue, owner 2026-12-06). In dark mode the
+   primary TEXT token is one step lighter (#93C5FD) so links / primary
+   text stay readable on the dark surface — but primary BUTTONS keep the
+   fixed #1E3A8A background in both themes (see --color-primary-btn and
+   the Button component), with white text (~8.6:1 on #1E3A8A). */
 :root {
   color-scheme: light dark;
-  --color-primary: 79 70 229;
-  --color-primary-dark: 67 56 202;
+  --color-primary: 30 58 138;
+  --color-primary-dark: 23 45 107;
+  --color-primary-btn: 30 58 138;
   --color-ink: 15 23 42;
   --color-muted: 100 116 139;
   --color-surface: 255 255 255;
@@ -21,8 +24,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-primary: 99 102 241;
-    --color-primary-dark: 79 70 229;
+    --color-primary: 147 197 253;
+    --color-primary-dark: 23 45 107;
+    --color-primary-btn: 30 58 138;
     --color-ink: 226 232 240;
     --color-muted: 148 163 184;
     --color-surface: 15 23 42;
@@ -30,10 +34,10 @@
     --color-line: 51 65 85;
   }
   /* Dark scrollbars (page + dropdowns) so the light track/thumb do not glare. */
-  html { scrollbar-color: #6366F1 #1E293B; }
+  html { scrollbar-color: #93C5FD #1E293B; }
   ::-webkit-scrollbar-track { background: #1E293B; }
-  ::-webkit-scrollbar-thumb { background: #6366F1; border-color: #1E293B; }
-  ::-webkit-scrollbar-thumb:hover { background: #818CF8; }
+  ::-webkit-scrollbar-thumb { background: #93C5FD; border-color: #1E293B; }
+  ::-webkit-scrollbar-thumb:hover { background: #BFDBFE; }
   /* Pair tool range sliders: dark track, white thumb ring stays visible. */
   .pair-range { background: #334155; }
   .pair-range::-moz-range-track { background: #334155; }
@@ -56,12 +60,12 @@ body { @apply bg-surface text-ink antialiased; font-family: var(--font-inter), s
 /* Pair tool range sliders (reference design: 8px track, 24px primary
    thumb with a white ring). Used by the pair settings card only. */
 .pair-range { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 4px; background: #e5e7eb; outline: none; cursor: pointer; }
-.pair-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #4f46e5; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: transform 0.1s; }
+.pair-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #1e3a8a; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); transition: transform 0.1s; }
 .pair-range::-webkit-slider-thumb:hover { transform: scale(1.1); }
-.pair-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #4f46e5; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.pair-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #1e3a8a; cursor: pointer; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
 .pair-range::-moz-range-track { height: 8px; border-radius: 4px; background: #e5e7eb; }
 .pair-range:disabled { opacity: 0.4; cursor: not-allowed; }
-::selection { background: #4F46E5; color: #fff; }
+::selection { background: #1E3A8A; color: #fff; }
 /* Custom scrollbar (site-wide, our own style — no arrow buttons anywhere).
    Thin, rounded indigo thumb on a subtle track; the same look applies to
    the page and to scrollable lists (format dropdowns). Firefox gets the
@@ -77,7 +81,7 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: #EEF2FF; border-radius: 8px; }
 ::-webkit-scrollbar-thumb { background: #A5B4FC; border-radius: 8px; border: 2px solid #EEF2FF; }
-::-webkit-scrollbar-thumb:hover { background: #4F46E5; }
+::-webkit-scrollbar-thumb:hover { background: #1E3A8A; }
 ::-webkit-scrollbar-button,
 ::-webkit-scrollbar-button:vertical,
 ::-webkit-scrollbar-button:horizontal,

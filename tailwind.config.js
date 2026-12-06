@@ -13,6 +13,9 @@ module.exports = {
         // light in a light system and dark in a dark system.
         primary: 'rgb(var(--color-primary) / <alpha-value>)',
         primaryDark: 'rgb(var(--color-primary-dark) / <alpha-value>)',
+        // Fixed #1E3A8A button background in BOTH themes (dark-mode
+        // primary text is lighter, but buttons keep the dark blue).
+        primaryBtn: 'rgb(var(--color-primary-btn) / <alpha-value>)',
         ink: 'rgb(var(--color-ink) / <alpha-value>)',
         muted: 'rgb(var(--color-muted) / <alpha-value>)',
         surface: 'rgb(var(--color-surface) / <alpha-value>)',

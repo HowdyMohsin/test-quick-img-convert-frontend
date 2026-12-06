@@ -6,7 +6,7 @@ export const brand = {
   homeH1: 'Free online file converter',
   supportEmail: 'support@quickimgconvert.com',
   colors: {
-    primary: '#4F46E5',
+    primary: '#1E3A8A',
     ink: '#0F172A',
     muted: '#64748B',
     surface: '#FFFFFF',
