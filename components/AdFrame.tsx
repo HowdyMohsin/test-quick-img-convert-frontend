@@ -49,37 +49,37 @@ export function AdFrame({ slot, className = '', minHeight = 90 }: { slot: string
   }, [visible, slot]);
 
   useEffect(() => {
-    if (!visible || !eligible || blocked) return;
+    if (!visible || !eligible || blocked || !adHtml) return;
     // Impression logged on viewport impression, deduplicated per slot per page view.
     const key = `qic-imp-${slot}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, '1');
     const payload = JSON.stringify({ events: [{ slot, page: location.pathname }] });
     if (navigator.sendBeacon) navigator.sendBeacon('/api/v1/ads/impressions', new Blob([payload], { type: 'application/json' }));
-  }, [visible, eligible, blocked, slot]);
+  }, [visible, eligible, blocked, adHtml, slot]);
 
   // Consent-gated: if the site config requires consent and it was not given,
   // only non-personalized/house content is shown (handled by eligibility above).
+  // I-15: a slot with no ad code configured must render NOTHING — never a
+  // perpetual "Loading ad…" placeholder and never an empty bordered box.
+  // Before the slot scrolls into view (or while the fetch is in flight)
+  // render only a bare spacer of the same height (CLS 0, no text, no box).
+  // Once the slot is known to have no renderable ad, return null.
+  if (!visible || eligible === null) {
+    return <div ref={ref} className={`my-6 ${className}`} style={{ minHeight }} aria-hidden="true" />;
+  }
+  if (!eligible || (!blocked && !adHtml)) return null;
   return (
     <div ref={ref} className={`my-6 ${className}`} aria-label="Advertisement" style={{ minHeight }}>
       <p className="mb-1 text-center text-[11px] text-muted">Advertisement</p>
       <div className="mx-auto flex max-w-[728px] items-center justify-center rounded-card border border-line bg-soft" style={{ minHeight: minHeight - 18 }}>
-        {!visible && <span className="text-xs text-muted">Loading ad…</span>}
-        {visible && eligible === false && (
+        {blocked && (
           <a href="/pricing" className="px-4 py-3 text-center text-sm font-semibold text-primary hover:underline">
             Enjoying {brand.name}? Go ad-free with Pro
           </a>
         )}
-        {visible && eligible && blocked && (
-          <a href="/pricing" className="px-4 py-3 text-center text-sm font-semibold text-primary hover:underline">
-            Enjoying {brand.name}? Go ad-free with Pro
-          </a>
-        )}
-        {visible && eligible && !blocked && adHtml && (
+        {!blocked && adHtml && (
           <div className="w-full overflow-hidden" dangerouslySetInnerHTML={{ __html: adHtml }} />
-        )}
-        {visible && eligible && !blocked && !adHtml && (
-          <span className="px-4 py-3 text-center text-xs text-muted">Advertisement</span>
         )}
       </div>
     </div>

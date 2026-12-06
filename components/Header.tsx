@@ -19,7 +19,14 @@ export function useMe() {
   }, []);
   useEffect(() => {
     let live = true;
-    fetchMe().then((m) => { if (live) { setMe(m); setLoaded(true); } });
+    // I-15: the header showed an empty grey pill forever when the
+    // backend was slow to wake (cold Render can take 10s+), so
+    // signed-out visitors never saw Log in / Sign up. Bound the
+    // placeholder: after 6 s resolve as "loaded" (signed-out links
+    // show); if the fetch later returns a signed-in user, the header
+    // swaps to the avatar then. Never a perpetual pill.
+    const timer = setTimeout(() => { if (live) setLoaded(true); }, 6000);
+    fetchMe().then((m) => { if (live) { clearTimeout(timer); setMe(m); setLoaded(true); } });
     // The session is known once — but usage changes when the user
     // converts (possibly in another tab), and the header must not keep
     // showing the old numbers. Re-fetch when the window regains focus
@@ -29,6 +36,7 @@ export function useMe() {
     window.addEventListener('focus', onRefresh);
     return () => {
       live = false;
+      clearTimeout(timer);
       window.removeEventListener(ME_REFRESH_EVENT, onRefresh);
       window.removeEventListener('focus', onRefresh);
     };

@@ -9,6 +9,7 @@ const nextConfig = {
       { source: '/formats', destination: '/#formats', permanent: false },
       { source: '/convert', destination: '/', permanent: false },
       { source: '/history', destination: '/account?tab=conversions', permanent: false },
+      { source: '/register', destination: '/login?mode=register', permanent: false },
     ];
   },
   async headers() {

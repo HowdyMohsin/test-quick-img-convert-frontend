@@ -127,7 +127,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   }, []);
 
   useEffect(() => {
-    fetch('/api/v1/history?limit=5', { credentials: 'include' })
+    fetch('/api/v1/history?page=1&page_size=5', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d) setHistory(toArray(Array.isArray(d) ? d : (d.jobs ?? d.history))); })
       .catch(() => {});
