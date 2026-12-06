@@ -27,13 +27,20 @@ import { dispatchHeroPair } from '@/lib/api';
 // (input) box has none. Heading, subtitle, upload card, header and
 // background are all motionless.
 //
-// PICKER (items 5 + 6 + 7): clicking a format box opens a compact
-// DROPDOWN PANEL directly BELOW the hero format boxes — NOT a centered
-// modal. The panel has a small "nose" (pointer triangle) on its top
-// edge, pointing up at the format boxes. It is smaller than the old
-// modal, with thin scrollbars and no scrollbar arrows. Picking a format
-// sets the home converter's Convert from / Convert to (via the
-// qic:hero-pair window event) and does NOT navigate to a pair page.
+// PICKER (items 5 + 6 + 7, redesigned 2026-12-06): clicking a format box
+// opens a compact DROPDOWN PANEL directly BELOW the hero format boxes —
+// NOT a centered modal. The panel's LEFT edge aligns with the LEFT edge
+// of the format-boxes group and it shrinks to fit narrow viewports
+// (max 600px). Its "nose" (pointer triangle) on the top edge sits
+// directly under the SPECIFIC box that opened it, not centered. The
+// picker is SIDE-AWARE: the input box opens it for "from", the output
+// box for "to" — the header shows a FROM/TO pill and the footer hint
+// names the side, and picking applies ONLY that side (via the
+// qic:hero-pair event detail {from, to, side, slug}). It is smaller
+// than the old modal, with thin scrollbars and no scrollbar arrows.
+// Picking a format sets the home converter's Convert from / Convert to
+// and does NOT navigate to a pair page. Tiles show the format code
+// ONCE (no duplicate label line).
 
 const DESIRED_PAIRS: [string, string][] = [
   ['heic', 'jpg'],
@@ -63,7 +70,7 @@ function FormatBox({ slug, label, category, accent, glow, fading, side, onClick 
   return (
     <button type="button" onClick={onClick}
       aria-label={`${side === 'from' ? 'Convert from' : 'Convert to'} ${label} — change format`}
-      className="relative z-10 flex h-[110px] w-[130px] shrink-0 flex-col items-center justify-center rounded-2xl border border-white/25 bg-white/10 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      className="relative z-10 flex h-[120px] w-[112px] shrink-0 flex-col items-center justify-center rounded-2xl border border-white/25 bg-white/10 backdrop-blur-sm transition-colors hover:border-white/50 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       style={glow ? { boxShadow: '0 0 28px rgba(147,197,253,0.45), 0 0 64px rgba(147,197,253,0.20)' } : undefined}>
       {/* Only the icon + format text fade (to faint ghostly outlines,
           then back in). The box, its border, the glow and the chevron
@@ -93,7 +100,12 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerCat, setPickerCat] = useState('All');
   const [panelPos, setPanelPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  // Nose offset (px from the panel's left edge) — the nose sits under
+  // the centre of whichever box opened the picker, not panel-centred.
+  const [noseLeft, setNoseLeft] = useState(0);
   const boxesRef = useRef<HTMLDivElement>(null);
+  const fromBoxWrapRef = useRef<HTMLDivElement>(null);
+  const toBoxWrapRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const fadeTimer = useRef<number | undefined>(undefined);
 
@@ -130,18 +142,27 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
 
   // Position the dropdown panel directly below the format boxes. The
   // panel is `fixed` so the hero's overflow-hidden cannot clip it.
-  // It tracks the boxes on scroll/resize, and closes if the boxes
-  // scroll out of view.
+  // LEFT-ALIGNED: its left edge aligns with the left edge of the
+  // format-boxes group; it shrinks to fit (max 600px) instead of
+  // shifting right or overflowing on narrow viewports. The nose sits
+  // under the centre of the box that opened the picker (measured from
+  // that box's wrapper). It tracks the boxes on scroll/resize and on
+  // side change, and closes if the boxes scroll out of view.
   const updatePanelPos = useCallback(() => {
     const el = boxesRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight) { setPickerOpen(false); return; }
-    const width = Math.min(600, window.innerWidth * 0.92);
-    const center = r.left + r.width / 2;
-    const left = Math.max(8, Math.min(center - width / 2, window.innerWidth - width - 8));
+    const left = Math.max(8, r.left);
+    const width = Math.min(600, window.innerWidth - left - 16);
     setPanelPos({ top: r.bottom + 10, left, width });
-  }, []);
+    const boxEl = pickerSide === 'from' ? fromBoxWrapRef.current : toBoxWrapRef.current;
+    if (boxEl) {
+      const b = boxEl.getBoundingClientRect();
+      // Nose is 14px wide: its left edge = box centre - panel left - 7.
+      setNoseLeft(Math.max(6, Math.min(b.left + b.width / 2 - left - 7, width - 20)));
+    }
+  }, [pickerSide]);
   useEffect(() => {
     if (!pickerOpen) return;
     updatePanelPos();
@@ -151,7 +172,7 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
       window.removeEventListener('scroll', updatePanelPos);
       window.removeEventListener('resize', updatePanelPos);
     };
-  }, [pickerOpen, updatePanelPos]);
+  }, [pickerOpen, pickerSide, updatePanelPos]);
   useEffect(() => {
     if (!pickerOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPickerOpen(false); };
@@ -198,6 +219,8 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
   // (via the qic:hero-pair event, which HeroPicker listens for) and
   // shows the picked pair in the hero boxes. It does NOT navigate to a
   // pair page (owner order 2026-12-06, item 7). Auto-cycling stops.
+  // The event carries side + slug so HeroPicker applies ONLY the picked
+  // side; from/to still carry the resulting pair for compatibility.
   const pick = (slug: string) => {
     setPicked(true);
     setPickerOpen(false);
@@ -212,7 +235,7 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
       next = [fromSlug, slug];
     }
     setPickedPair(next);
-    dispatchHeroPair(next[0], next[1]);
+    dispatchHeroPair(next[0], next[1], pickerSide, slug);
   };
 
   if (!fromFmt || !toFmt) return null;
@@ -244,18 +267,27 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
                 (via the `fading` state). The circular arrow is completely
                 still — it does not rotate, spin or pulse. */}
             <div ref={boxesRef} className="relative flex items-center justify-center">
-              {/* Thin horizontal line joining the boxes, behind the circle */}
-              <div aria-hidden className="absolute left-0 right-0 top-[55px] h-px bg-white/25" />
-              <FormatBox slug={fromFmt.slug} label={fromFmt.label} category={fromFmt.category} side="from" fading={fading} onClick={() => openPicker('from')} />
+              {/* Thin horizontal line joining the boxes, behind the circle.
+                  At the vertical centre of the 120px-tall boxes. */}
+              <div aria-hidden className="absolute left-0 right-0 top-[60px] h-px bg-white/25" />
+              <div ref={fromBoxWrapRef} className="shrink-0">
+                <FormatBox slug={fromFmt.slug} label={fromFmt.label} category={fromFmt.category} side="from" fading={fading} onClick={() => openPicker('from')} />
+              </div>
               {/* NOT a swap button: "Operation: convert", disabled before a
-                  file is chosen — clicking does nothing. */}
-              <div className="relative z-10 mx-1 flex flex-col items-center" title="Operation: convert" aria-label="Operation: convert">
+                  file is chosen — clicking does nothing. The 132px-wide
+                  centre column is the edge-to-edge gap between the two
+                  112px boxes (measured from CloudConvert screenshots);
+                  the 44px circle stays centred inside it. The circular
+                  arrow is COMPLETELY STATIC — no rotation, spin or pulse. */}
+              <div className="relative z-10 flex w-[132px] shrink-0 flex-col items-center" title="Operation: convert" aria-label="Operation: convert">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full border border-[#60A5FA] bg-[#0A1F5C]">
                   <RefreshCw className="h-5 w-5 text-[#93C5FD]" aria-hidden />
                 </span>
                 <span className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-200">To</span>
               </div>
-              <FormatBox slug={toFmt.slug} label={toFmt.label} category={toFmt.category} side="to" accent glow fading={fading} onClick={() => openPicker('to')} />
+              <div ref={toBoxWrapRef} className="shrink-0">
+                <FormatBox slug={toFmt.slug} label={toFmt.label} category={toFmt.category} side="to" accent glow fading={fading} onClick={() => openPicker('to')} />
+              </div>
             </div>
           </div>
         </div>
@@ -263,49 +295,59 @@ export function CloudHero({ catalog }: { catalog: Catalog }) {
 
       {pickerOpen && panelPos && (
         <div ref={panelRef} role="dialog" aria-label={pickerSide === 'from' ? 'Choose a format to convert from' : 'Choose a format to convert to'}
-          className="fixed z-50 rounded-2xl border border-line bg-white text-left shadow-2xl"
+          className="fixed z-50 rounded-[20px] border border-line bg-white text-left shadow-[0_24px_60px_-16px_rgba(15,23,42,0.35),0_2px_8px_rgba(15,23,42,0.08)]"
           style={{ top: panelPos.top, left: panelPos.left, width: panelPos.width }}>
           {/* The "nose": a small pointer triangle on the panel's top edge,
-              pointing up at the hero format boxes. */}
-          <div aria-hidden className="absolute -top-[7px] left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-l border-t border-line bg-white" />
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h2 className="text-base font-extrabold text-ink">{pickerSide === 'from' ? 'Choose a format to convert from' : 'Choose a format to convert to'}</h2>
+              sitting directly under the centre of the box that opened the
+              picker (style.left = noseLeft, computed from that box's
+              bounding rect — NOT panel-centred). */}
+          <div aria-hidden className="absolute -top-[7px] h-3.5 w-3.5 rotate-45 border-l border-t border-line bg-white"
+            style={{ left: noseLeft }} />
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <h2 className="truncate text-[15px] font-extrabold tracking-tight text-ink">{pickerSide === 'from' ? 'Choose a format to convert from' : 'Choose a format to convert to'}</h2>
+              {/* Side indicator — unmistakable which box this picker fills. */}
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white ${pickerSide === 'from' ? 'bg-[#1E3A8A]' : 'bg-emerald-700'}`}>
+                {pickerSide === 'from' ? 'From' : 'To'}
+              </span>
+            </div>
             <button onClick={() => setPickerOpen(false)} aria-label="Close format picker"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <X className="h-5 w-5" aria-hidden />
             </button>
           </div>
-          <div className="px-4 pt-3">
+          <div className="px-5 pt-3.5">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
               <input autoFocus value={pickerQuery} onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Search Format" aria-label="Search Format"
-                className="min-h-[44px] w-full rounded-card border border-line bg-surface pl-10 pr-3.5 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" />
+                className="min-h-[44px] w-full rounded-xl border border-line bg-surface pl-10 pr-3.5 text-sm text-ink shadow-sm placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30" />
             </div>
           </div>
-          <div className="grid gap-3 px-4 py-3 sm:grid-cols-[150px_1fr]">
+          <div className="grid gap-4 px-5 py-3.5 sm:grid-cols-[150px_1fr]">
             <div className="thin-scroll max-h-[260px] overflow-y-auto pr-1" role="listbox" aria-label="Categories">
               {pickerCategories.map((c) => (
                 <button key={c} type="button" onClick={() => setPickerCat(c)} aria-current={pickerCat === c}
-                  className={`mb-1 block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${pickerCat === c ? 'bg-primaryBtn text-white' : 'text-ink hover:bg-soft'}`}>
+                  className={`mb-1 block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${pickerCat === c ? 'bg-primaryBtn text-white shadow-sm' : 'text-ink hover:bg-soft'}`}>
                   {c}
                 </button>
               ))}
             </div>
-            <div className="thin-scroll max-h-[260px] overflow-y-auto">
+            <div className="thin-scroll max-h-[260px] overflow-y-auto pr-0.5">
               {pickerItems.length === 0 && <p className="px-2 py-3 text-sm text-muted">No formats match &ldquo;{pickerQuery}&rdquo;.</p>}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 min-[460px]:grid-cols-3">
                 {pickerItems.map((f) => (
-                  <button key={f.slug} type="button" onClick={() => pick(f.slug)}
-                    className="rounded-card border border-line bg-surface px-3 py-2 text-left hover:border-primary hover:ring-2 hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    <span className="block text-sm font-extrabold uppercase text-ink">{f.slug}</span>
-                    <span className="block truncate text-xs text-muted">{f.label}</span>
+                  <button key={f.slug} type="button" onClick={() => pick(f.slug)} title={f.label}
+                    className="flex items-center justify-center rounded-xl border border-line bg-surface px-2 py-2.5 text-sm font-extrabold uppercase tracking-wide text-ink transition-all hover:-translate-y-px hover:border-primary hover:bg-indigo-50/70 hover:shadow-sm hover:ring-1 hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    {f.slug}
                   </button>
                 ))}
               </div>
             </div>
           </div>
-          <p className="border-t border-line px-4 py-2.5 text-xs text-muted">Pick a format — it fills in Convert from / Convert to below. Press Escape to close.</p>
+          <p className="border-t border-line bg-soft/60 px-5 py-3 text-xs leading-relaxed text-muted">
+            Pick a format — it fills in <span className="font-semibold text-ink">Convert {pickerSide === 'from' ? 'from' : 'to'}</span> below. Press Escape to close.
+          </p>
         </div>
       )}
     </section>

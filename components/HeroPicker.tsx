@@ -6,6 +6,7 @@ import { Combobox, formatOptions } from './Combobox';
 import { CategoryBar } from './CategoryBar';
 import { FileThumb, Modal } from './ui';
 import type { Catalog } from '@/lib/catalog';
+import { popularTargets } from '@/lib/catalog';
 import { apiFetch, formatBytes, friendlyErrorMessage, HERO_PAIR_EVENT, type HeroPairDetail } from '@/lib/api';
 import { useToast } from './Toast';
 import { RetentionLine } from './RetentionNote';
@@ -249,27 +250,47 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
   // manually for a file that does convert.
   const fromLocked = lockedFrom || staged.some((f) => f.status !== 'error');
 
-  // Hero picker pick (owner order 2026-12-06, item 7): picking a format
-  // in the hero's format picker fills in Convert from / Convert to here
-  // — it does NOT navigate to a pair page. Both halves are set together
-  // (not via onFrom, which would clear `to` before it is set when the
-  // new `from` does not list the old `to`). If files are staged, "from"
-  // is locked to the detected format, so only the "to" half is applied
-  // (and only when it is a valid target of the locked format).
+  // Hero picker pick (owner order 2026-12-06, item 7; side-aware
+  // redesign 2026-12-06): picking a format in the hero's format picker
+  // fills in Convert from / Convert to here — it does NOT navigate to a
+  // pair page. ONLY the picked side is applied (the event carries
+  // side + slug). Side 'from': setFrom(slug) and repair 'to' — keep the
+  // current 'to' if it is a valid target of the new 'from', otherwise
+  // the first popular target of the new 'from', or clear it if none.
+  // Side 'to': setTo(slug) only, validated against the current 'from'.
+  // If files are staged, "from" is locked to the detected format, so a
+  // 'from' pick is ignored and only a valid 'to' half applies.
   useEffect(() => {
     const onPair = (e: Event) => {
       const d = (e as CustomEvent<HeroPairDetail>).detail;
-      if (!d?.from || !d?.to) return;
-      if (fromLocked) {
-        if ((catalog.targetsByInput[from || ''] || []).includes(d.to)) setTo(d.to);
+      if (!d) return;
+      // Legacy shape ({from, to} only, no side/slug): apply both halves
+      // as before, for compatibility.
+      if (!d.side || !d.slug) {
+        if (!d.from || !d.to) return;
+        if (fromLocked) {
+          if ((catalog.targetsByInput[from || ''] || []).includes(d.to)) setTo(d.to);
+          return;
+        }
+        setFrom(d.from);
+        setTo((catalog.targetsByInput[d.from] || []).includes(d.to) ? d.to : null);
         return;
       }
-      setFrom(d.from);
-      setTo((catalog.targetsByInput[d.from] || []).includes(d.to) ? d.to : null);
+      if (d.side === 'from') {
+        if (fromLocked) return;
+        const targets = catalog.targetsByInput[d.slug] || [];
+        setFrom(d.slug);
+        if (to && targets.includes(to)) return; // keep current 'to'
+        setTo(popularTargets(d.slug, catalog.targetsByInput)[0] || null);
+        return;
+      }
+      // side 'to'
+      const targets = catalog.targetsByInput[from || ''] || [];
+      if (targets.includes(d.slug)) setTo(d.slug);
     };
     window.addEventListener(HERO_PAIR_EVENT, onPair);
     return () => window.removeEventListener(HERO_PAIR_EVENT, onPair);
-  }, [catalog, from, fromLocked]);
+  }, [catalog, from, to, fromLocked]);
 
   return <div className="rounded-card-xl border border-line bg-surface p-5 shadow-card sm:p-6">
     {layout === 'default' && (
