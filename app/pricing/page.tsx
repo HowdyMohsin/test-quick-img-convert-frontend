@@ -55,6 +55,18 @@ function PricingInner() {
   const [manual, setManual] = useState<any>(null);
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
+  // Optional proof-of-payment file for manual submit (backend `proof`
+  // field: JPG/PNG/PDF up to 5 MB). Kept in state so it can go into the
+  // FormData body — the file input itself is uncontrolled.
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const onProofFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null;
+    e.target.value = '';
+    if (!f) { setProofFile(null); return; }
+    if (!/\.(jpe?g|png|pdf)$/i.test(f.name)) { setToast('Proof must be a JPG, PNG or PDF file.'); return; }
+    if (f.size > 5 * 1024 * 1024) { setToast('Proof must be 5 MB or smaller.'); return; }
+    setProofFile(f);
+  };
   const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,7 +127,9 @@ function PricingInner() {
   };
 
   const startCheckout = (p: Plan) => {
-    if (!me?.user) { router.push(`/login?next=/pricing`); return; }
+    // Signed-out visitors: "Get started free" goes to registration,
+    // paid plans go to sign-in (both return to /pricing afterwards).
+    if (!me?.user) { router.push(p.id === 'free' ? `/login?mode=register&next=/pricing` : `/login?next=/pricing`); return; }
     // No "unverified" user state (user order 2026-12-05): no session
     // exists until the email is verified, so anyone who reaches
     // checkout is already verified — there is no verification gate
@@ -136,7 +150,11 @@ function PricingInner() {
         const url = res.checkout_url || res.url;
         if (url) window.location.href = url; else setToast('Checkout could not be started.');
       } else if (provider.flow === 'link') {
-        window.open(provider.payment_url || provider.url, '_blank', 'noopener');
+        // FE-5: only open the tab when the backend actually gave us a
+        // payment URL. window.open(undefined) opens a useless blank tab.
+        const url = provider.payment_url || provider.url;
+        if (!url) { setToast("This payment link isn't configured yet."); return; }
+        window.open(url, '_blank', 'noopener');
         setManual({ provider, link: true });
       } else {
         const res = await apiFetch<any>('/v1/payments/checkout', { method: 'POST', body: { plan: picker.id, interval, provider: providerKey, coupon: couponInfo?.code } });
@@ -148,10 +166,25 @@ function PricingInner() {
   const submitManual = async () => {
     if (!reference.trim()) { setToast('A payment reference is required.'); return; }
     try {
-      await apiFetch('/v1/payments/manual/submit', { method: 'POST', body: { plan: picker!.id, interval, provider: providerKey, reference: reference.trim(), note, coupon: couponInfo?.code } });
+      // FE-1: POST /v1/payments/manual/submit declares Form(...) fields,
+      // so a JSON body gets a 422. Send FormData (apiFetch leaves a
+      // FormData body alone and lets the browser set the multipart
+      // boundary), including the optional `proof` file when attached.
+      const fd = new FormData();
+      fd.append('plan', picker!.id);
+      fd.append('interval', interval);
+      fd.append('provider', providerKey);
+      fd.append('reference', reference.trim());
+      if (note.trim()) fd.append('note', note.trim());
+      if (couponInfo?.code) fd.append('coupon', couponInfo.code);
+      if (proofFile) fd.append('proof', proofFile);
+      await apiFetch('/v1/payments/manual/submit', { method: 'POST', body: fd });
       setPending(true);
       setManual(null);
       setPicker(null);
+      setProofFile(null);
+      setReference('');
+      setNote('');
     } catch (e: any) { setToast(e?.message || 'Could not submit the payment reference.'); }
   };
 
@@ -201,7 +234,12 @@ function PricingInner() {
             {l.ads && <li className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />Ads shown</li>}
             {l.priority && <li className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />Priority processing</li>}
           </ul>
-          <Button className="mt-6 w-full" variant={isCurrent ? 'secondary' : 'primary'} disabled={isCurrent || p.price_cents === 0 && p.id === 'free' && !me?.user} onClick={() => startCheckout(p)}>
+          {/* p-3: the Free button was disabled for signed-out visitors
+              (the old condition disabled it when free && !me.user), so
+              the people who most need "Get started free" could not click
+              it. It is disabled only for the plan the user already has;
+              startCheckout sends signed-out visitors to registration. */}
+          <Button className="mt-6 w-full" variant={isCurrent ? 'secondary' : 'primary'} disabled={isCurrent} onClick={() => startCheckout(p)}>
             {isCurrent ? 'Current plan' : p.price_cents === 0 ? 'Get started free' : 'Upgrade'}
           </Button>
         </Card>;
@@ -247,7 +285,7 @@ function PricingInner() {
       </div>
     </Modal>
 
-    <Modal open={!!manual} onClose={() => setManual(null)} title="Complete your manual payment">
+    <Modal open={!!manual} onClose={() => { setManual(null); setProofFile(null); }} title="Complete your manual payment">
       {manual?.instructions && (
         <div className="space-y-3 text-sm">
           <p className="text-muted">Pay <strong className="text-ink">{manual.instructions.display_amount || `$${picker ? price(picker) : 0}`}</strong> using the details below, then submit your reference.</p>
@@ -262,12 +300,13 @@ function PricingInner() {
         <Input label="Payment reference" placeholder="Transaction ID or reference" value={reference} onChange={(e) => setReference(e.target.value)} />
         <Input label="Note (optional)" placeholder="Anything we should know" value={note} onChange={(e) => setNote(e.target.value)} />
         <label className="block text-sm font-semibold text-ink">Proof of payment (optional, JPG/PNG/PDF, up to 5 MB)
-          <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="mt-1 block w-full text-sm" />
+          <input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={onProofFile} className="mt-1 block w-full text-sm" />
+          {proofFile && <span className="mt-1 block text-xs font-normal text-muted">{proofFile.name}</span>}
         </label>
       </div>
       <div className="mt-5 flex gap-2">
         <Button onClick={submitManual}>Submit payment</Button>
-        <Button variant="secondary" onClick={() => setManual(null)}>Cancel</Button>
+        <Button variant="secondary" onClick={() => { setManual(null); setProofFile(null); }}>Cancel</Button>
       </div>
     </Modal>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}
