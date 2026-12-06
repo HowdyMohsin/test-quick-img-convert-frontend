@@ -119,6 +119,11 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+/* Hero pair swap (CloudConvert-style hero, owner order 2026-12-06):
+   the ONLY motion in the hero — a quick fade when the format pair
+   auto-cycles. Nothing else in the hero moves. */
+@keyframes qic-hero-swap { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.animate-hero-swap { animation: qic-hero-swap 0.35s ease-out; }
 /* Indeterminate progress bar (queued/waiting jobs): a segment slides
    across the track instead of a fake percentage. */
 @keyframes qic-progress-slide { 0% { left: -40%; } 100% { left: 100%; } }

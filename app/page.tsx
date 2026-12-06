@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { brand } from '@/lib/brand';
 import { getCatalog } from '@/lib/catalog';
 import { HeroPicker } from '@/components/HeroPicker';
+import { CloudHero } from '@/components/CloudHero';
 import { AllFormats } from '@/components/AllFormats';
 import { AdFrame } from '@/components/AdFrame';
 import { Accordion, Card, Container } from '@/components/ui';
@@ -33,12 +34,12 @@ export default async function HomePage() {
   };
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
-    <Container as="section" className="pt-10 sm:pt-14">
-      <div className="mx-auto max-w-3xl text-center">
-        <h1 className="text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">{brand.homeH1}</h1>
-        <p className="mt-3 text-lg text-muted">{brand.tagline}</p>
-      </div>
-      <div className="mt-8"><HeroPicker catalog={catalog} showUploadBox /></div>
+    {/* CloudConvert-style hero (owner order 2026-12-06 19:45), our blue.
+        The white upload card overlaps the hero's bottom edge. Everything
+        below — All formats included — is unchanged. */}
+    <CloudHero catalog={catalog} />
+    <Container as="section" className="relative z-10 -mt-20">
+      <div><HeroPicker catalog={catalog} showUploadBox /></div>
       <div className="mt-8 grid gap-3 text-center sm:grid-cols-3">
         {['Files auto-delete after 24 hours', 'Secure HTTPS upload', 'Sign in free to convert'].map((t) => (
           <div key={t} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink">
