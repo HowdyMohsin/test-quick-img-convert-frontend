@@ -9,7 +9,6 @@ import { Badge, EmptyState, Skeleton } from './ui';
 export function AllFormats({ catalog, loading }: { catalog: Catalog; loading?: boolean }) {
   const [tab, setTab] = useState<string>('All');
   const [query, setQuery] = useState('');
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [showFrom, setShowFrom] = useState<Record<string, boolean>>({});
 
   const formats = useMemo(() => {
@@ -64,32 +63,24 @@ export function AllFormats({ catalog, loading }: { catalog: Catalog; loading?: b
         {formats.map((f) => {
           const targets = (catalog.targetsByInput[f.slug] || []).map((t) => catalog.formats.find((x) => x.slug === t)!).filter(Boolean);
           const sources = (catalog.inputsByTarget[f.slug] || []).map((s) => catalog.formats.find((x) => x.slug === s)!).filter(Boolean);
-          const shown = expanded[f.slug] ? targets : targets.slice(0, 6);
           return <article key={f.slug} data-format-letter={f.label[0].toUpperCase()} className="rounded-card-lg border border-line bg-surface p-5 shadow-card">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card bg-indigo-50 dark:bg-indigo-950 text-primary" aria-hidden>
                 {(() => { const FormatIcon = iconForFormat(f.slug, f.category); return <FormatIcon className="h-5 w-5" />; })()}
               </span>
-              <h3 className="min-w-0 flex-1 text-base font-bold text-ink">{f.label}</h3>
-              <Badge tone="primary">{f.slug.toUpperCase()}</Badge>
+              <h3 className="min-w-0 flex-1 text-lg font-extrabold text-ink">{f.label}</h3>
+              <Badge tone="primary">{f.category}</Badge>
             </div>
             <p className="mt-1 text-sm text-muted">{f.description}</p>
-            <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted">{f.category}</p>
             <div className="mt-3">
               <p className="mb-2 text-xs font-semibold text-muted">Converts to</p>
               <div className="flex flex-wrap gap-1.5">
-                {shown.map((t) => (
+                {targets.map((t) => (
                   <Link key={t.slug} href={`/convert/${f.slug}-to-${t.slug}`}
                     className="rounded-full border border-line bg-soft px-2.5 py-1 text-xs font-semibold text-ink hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     {t.label}
                   </Link>
                 ))}
-                {targets.length > 6 && !expanded[f.slug] && (
-                  <button onClick={() => setExpanded((e) => ({ ...e, [f.slug]: true }))}
-                    className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-semibold text-primary hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    +{targets.length - 6} more
-                  </button>
-                )}
               </div>
             </div>
             {sources.length > 0 && (

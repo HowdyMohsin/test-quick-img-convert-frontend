@@ -54,7 +54,7 @@ export function useMe() {
   return { me, loaded, refresh };
 }
 
-export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded: boolean; overlay?: boolean }) {
+export function Header({ me, loaded }: { me: MeResponse | null; loaded: boolean }) {
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [unread, setUnread] = useState(0);
   const router = useRouter();
@@ -74,13 +74,13 @@ export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded:
     });
   }, [user, me?.unread_notifications]);
 
-  // overlay: transparent header floating over the dark home hero
-  // (CloudConvert-style, owner order 2026-12-06) — white text, no
-  // surface. Every other page keeps the normal sticky light header.
-  return <header className={overlay
-    ? 'absolute left-0 top-0 z-40 w-full border-b border-white/10 bg-transparent'
-    : 'sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur'}>
-    <Container className="flex h-16 items-center gap-4">
+  // White sticky header on every page (owner order 2026-12-06, items 2
+  // + 4): the old transparent overlay over the dark home hero is gone —
+  // the header is solid surface (white in light theme) and sticks to
+  // the top on scroll. The thin top utility bar above it scrolls away
+  // (it lives in SiteChrome, outside this sticky header).
+  return <header className="sticky top-0 z-40 border-b border-line bg-surface">
+    <Container className="flex h-20 items-center gap-4">
       <Link href="/" aria-label={brand.name} className="flex shrink-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">
         {/* Logo: the bolt mark (logo-mark.svg, white bolt on indigo — the
             same in both themes) + the name as REAL TEXT. The old
@@ -91,11 +91,11 @@ export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded:
             #0F172A in light theme and #E2E8F0 in dark theme, so the
             name is readable in both. */}
         <img src={brand.logoMark} alt="" className="h-8 w-8 shrink-0" />
-        <span className={`whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight ${overlay ? 'text-white' : 'text-ink'}`}>{brand.name}</span>
+        <span className="whitespace-nowrap text-[19px] font-extrabold leading-none tracking-tight text-ink">{brand.name}</span>
       </Link>
       <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-        <Link href="/#formats" className={`rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${overlay ? 'text-white/90 hover:bg-white/10' : 'text-ink hover:bg-soft'}`}>Converters</Link>
-        <Link href="/pricing" className={`rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${overlay ? 'text-white/90 hover:bg-white/10' : 'text-ink hover:bg-soft'}`}>Pricing</Link>
+        <Link href="/#formats" className="rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Converters</Link>
+        <Link href="/pricing" className="rounded-lg px-3 py-2 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Pricing</Link>
       </nav>
       <div className="ml-auto flex items-center gap-2">
         {!loaded ? (
@@ -105,8 +105,8 @@ export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded:
           <span className="hidden h-10 w-36 animate-pulse rounded-card bg-soft sm:block" aria-hidden="true" />
         ) : !user ? (
           <>
-            <Link href="/login" className={`rounded-card px-3 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${overlay ? 'text-white hover:bg-white/10' : 'text-ink hover:bg-soft'}`}>Log in</Link>
-            <Link href="/login?mode=register" className={`rounded-card px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${overlay ? 'bg-white text-[#1E3A8A] hover:bg-blue-50' : 'bg-primary text-white hover:bg-primaryDark'}`}>Sign up</Link>
+            <Link href="/login" className="rounded-card px-3 py-2 text-sm font-semibold text-ink hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Log in</Link>
+            <Link href="/login?mode=register" className="rounded-card bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primaryDark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Sign up</Link>
           </>
         ) : (
           <>
@@ -118,7 +118,7 @@ export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded:
                 unread > 0. No drawer, no dropdown. */}
             <button onClick={() => router.push('/account?tab=notifications')}
               aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-              className={`relative flex h-9 w-9 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${overlay ? 'text-white/90 hover:bg-white/10' : 'text-indigo-400 hover:bg-soft'}`}>
+              className="relative flex h-9 w-9 items-center justify-center rounded-full text-indigo-400 hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <Bell className={`h-5 w-5${unread > 0 ? ' animate-bell-ring' : ''}`} aria-hidden />
               {unread > 0 && (
                 <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-danger ring-2 ring-surface" aria-hidden />
@@ -152,6 +152,21 @@ export function Header({ me, loaded, overlay }: { me: MeResponse | null; loaded:
       </div>
     </Container>
   </header>;
+}
+
+export function TopBar() {
+  // Thin utility bar ABOVE the main header (owner order 2026-12-06,
+  // item 3): Terms, Privacy and Help & Support on the right. It is a
+  // normal block, NOT sticky — it scrolls away and only the main white
+  // header sticks (item 4). Help & Support goes to the account page's
+  // existing Help & Support tab; no new page is invented.
+  return <div className="border-b border-line bg-soft">
+    <Container className="flex h-8 items-center justify-end gap-1">
+      <Link href="/terms" className="rounded px-2 py-1 text-xs font-medium text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Terms</Link>
+      <Link href="/privacy-policy" className="rounded px-2 py-1 text-xs font-medium text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Privacy</Link>
+      <Link href="/account?tab=help" className="rounded px-2 py-1 text-xs font-medium text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Help &amp; Support</Link>
+    </Container>
+  </div>;
 }
 
 export function AnnouncementBar({ text }: { text?: string | null }) {

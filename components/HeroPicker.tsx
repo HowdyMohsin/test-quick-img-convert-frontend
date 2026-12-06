@@ -6,7 +6,9 @@ import { Combobox, formatOptions } from './Combobox';
 import { CategoryBar } from './CategoryBar';
 import { FileThumb, Modal } from './ui';
 import type { Catalog } from '@/lib/catalog';
-import { apiFetch, formatBytes, friendlyErrorMessage } from '@/lib/api';
+import { apiFetch, formatBytes, friendlyErrorMessage, HERO_PAIR_EVENT, type HeroPairDetail } from '@/lib/api';
+import { useToast } from './Toast';
+import { RetentionLine } from './RetentionNote';
 
 // The tool converts images (and the other catalog formats) — a .md, .txt
 // or any other unsupported file is rejected with this friendly line, never
@@ -48,11 +50,7 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
   // category. 'All' shows every format. The pair-page bar never
   // shows it — its pair is fixed.
   const [catFilter, setCatFilter] = useState<string>('All');
-  const [detectNote, setDetectNote] = useState<string | null>(null);
-  // Notice shown under the drop zone when a file is rejected at selection
-  // (unsupported type): it names the rejected file(s). Rejected files are
-  // never added to the staged list and never uploaded.
-  const [rejectNote, setRejectNote] = useState<string | null>(null);
+  const { toast } = useToast();
   const [dragOver, setDragOver] = useState(false);
   const [staged, setStaged] = useState<StagedFile[]>([]);
   const detectInputRef = useRef<HTMLInputElement>(null);
@@ -155,8 +153,6 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
   // "Request failed (403)" can never appear.
   const uploadFiles = async (incoming: File[]) => {
     if (!incoming.length) return;
-    setDetectNote(null);
-    setRejectNote(null);
     const now = Date.now();
     const stagedItems: StagedFile[] = [];
     const toUpload: { item: StagedFile; file: File }[] = [];
@@ -176,9 +172,11 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
     if (rejected.length) {
       const shown = rejected.slice(0, 3).map((n) => `"${n}"`).join(', ');
       const more = rejected.length > 3 ? ` and ${rejected.length - 3} more` : '';
-      setRejectNote(rejected.length === 1
+      // Rejected files are never staged or uploaded — the toast names
+      // them (site-wide toast system, item 9), not an inline line.
+      toast(rejected.length === 1
         ? `${shown} — ${UNSUPPORTED_FILE_MESSAGE}`
-        : `${shown}${more} — these file types are not supported.`);
+        : `${shown}${more} — these file types are not supported.`, 'error');
     }
     setStaged((prev) => [...prev, ...stagedItems]);
     if (!toUpload.length) return;
@@ -210,14 +208,27 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
       const m = catalog.formats.find((f) => f.slug === r.detected);
       return r.detected && m && (catalog.targetsByInput[r.detected]?.length || 0) > 0;
     });
+    // Whether the "Detected: ..." toast fired in this batch — if it did,
+    // no separate "files ready" toast is needed.
+    let detectToastShown = false;
     if (firstGood) {
       const match = catalog.formats.find((f) => f.slug === firstGood.detected)!;
       onFrom(firstGood.detected);
       // The category bar NEVER follows the upload (user order 2026-11-26):
       // it stays on "All" unless the user clicks a category. The detected
-      // format still locks "Convert from" and the hint below still names
+      // format still locks "Convert from" and the toast below still names
       // it — only the active tab must not move on its own.
-      setDetectNote(`Detected: ${match.label} — now choose the format to convert to`);
+      // File feedback is a TOAST (site-wide system, item 9), not the old
+      // inline "Detected: ..." line under the drop zone.
+      toast(`Detected: ${match.label} — now choose the format to convert to`, 'success');
+      detectToastShown = true;
+    }
+    // Files that are ready but did not produce a "Detected" toast (their
+    // format has no targets) still get one short toast — the staged rows
+    // themselves carry the "Ready" badge.
+    const readyDetected = results.filter((r) => r.detected).length;
+    if (readyDetected > 0 && !detectToastShown) {
+      toast(`${readyDetected} file${readyDetected === 1 ? '' : 's'} ready — choose the target format and start converting.`, 'success');
     }
   };
 
@@ -229,7 +240,6 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
     });
   };
 
-  const readyCount = staged.filter((f) => f.status === 'ready').length;
   // The source format is locked while files are uploaded — it is detected
   // from the files, so the user cannot change it. Removing every file
   // unlocks it again. The pair-page converter passes lockedFrom when its
@@ -238,6 +248,28 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
   // (e.g. all .md) leaves it unlocked, so the user can still pick a format
   // manually for a file that does convert.
   const fromLocked = lockedFrom || staged.some((f) => f.status !== 'error');
+
+  // Hero picker pick (owner order 2026-12-06, item 7): picking a format
+  // in the hero's format picker fills in Convert from / Convert to here
+  // — it does NOT navigate to a pair page. Both halves are set together
+  // (not via onFrom, which would clear `to` before it is set when the
+  // new `from` does not list the old `to`). If files are staged, "from"
+  // is locked to the detected format, so only the "to" half is applied
+  // (and only when it is a valid target of the locked format).
+  useEffect(() => {
+    const onPair = (e: Event) => {
+      const d = (e as CustomEvent<HeroPairDetail>).detail;
+      if (!d?.from || !d?.to) return;
+      if (fromLocked) {
+        if ((catalog.targetsByInput[from || ''] || []).includes(d.to)) setTo(d.to);
+        return;
+      }
+      setFrom(d.from);
+      setTo((catalog.targetsByInput[d.from] || []).includes(d.to) ? d.to : null);
+    };
+    window.addEventListener(HERO_PAIR_EVENT, onPair);
+    return () => window.removeEventListener(HERO_PAIR_EVENT, onPair);
+  }, [catalog, from, fromLocked]);
 
   return <div className="rounded-card-xl border border-line bg-surface p-5 shadow-card sm:p-6">
     {layout === 'default' && (
@@ -280,9 +312,10 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
             ))}
           </ul>
         )}
-        {readyCount > 0 && <p className="mt-2 text-center text-sm font-semibold text-success" role="status">{readyCount} file{readyCount === 1 ? '' : 's'} ready — choose the target format and start converting.</p>}
-        {detectNote && <p className="mt-2 text-center text-sm font-semibold text-success" role="status">{detectNote}</p>}
-        {rejectNote && <p className="mt-2 text-center text-sm font-semibold text-danger" role="status">{rejectNote}</p>}
+        {/* File feedback is via the site-wide toast system (item 9):
+            the old inline "Detected: ..." / "N files ready" / rejection
+            lines are gone. The staged rows below still show each file's
+            own status and Ready badge. */}
       </div>
     )}
     {layout === 'bar' ? (
@@ -331,7 +364,7 @@ export function HeroPicker({ catalog, showUploadBox = false, layout = 'default',
       )}
     </div>
     )}
-    {layout === 'default' && <p className="mt-3 text-center text-xs text-muted">Files auto-delete after 24 hours</p>}
+    {layout === 'default' && <RetentionLine />}
     {preview && (
       <Modal open={!!preview} onClose={closePreview} title={preview.name}>
         {preview.isImage ? (

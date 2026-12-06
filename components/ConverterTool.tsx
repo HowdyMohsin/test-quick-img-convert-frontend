@@ -3,10 +3,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, fetchFeatures, formatBytes, friendlyErrorMessage, getCsrf, notifyMeChanged, toArray, truncateMiddle, type PlanFeatures } from '@/lib/api';
 import type { FormatInfo, Catalog } from '@/lib/catalog';
 import { pairDescription } from '@/lib/pair-copy';
-import { Button, CompareSlider, EmptyState, Modal, Progress, Switch, Toast, Tooltip } from './ui';
+import { Button, CompareSlider, EmptyState, Modal, Progress, Switch, Tooltip } from './ui';
 import { Check, Download, Eye, File as FileIcon, FileText, Image as ImageIcon, LayoutGrid, List, Lock, Music, PenLine, Pencil, RefreshCw, SlidersHorizontal, Trash2, Upload, Video, X } from 'lucide-react';
 import { AdFrame, MobileAnchorAd } from './AdFrame';
 import { HeroPicker, HOME_UPLOAD_HANDOFF_KEY, type HomeUploadHandoff, type HomeUploadHandoffPayload } from './HeroPicker';
+import { useToast } from './Toast';
+import { RetentionText } from './RetentionNote';
 
 type FileStatus = 'ready' | 'uploading' | 'converting' | 'waiting' | 'done' | 'error';
 interface ToolFile {
@@ -61,7 +63,11 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   const [dragOver, setDragOver] = useState(false);
   const [running, setRunning] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
+  // Feedback goes through the SITE-WIDE toast system (owner order
+  // 2026-12-06, item 9): top-right, slides in from the right,
+  // auto-dismisses, stacks. The old page-local bottom-centre Toast
+  // (components/ui.tsx) is gone from this tool.
+  const { toast } = useToast();
   const [limitHit, setLimitHit] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
   const [editorAllowed, setEditorAllowed] = useState(false);
@@ -182,7 +188,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       if (!fresh.length) return prev;
       return [...prev, ...fresh];
     });
-    setToast(`${matching.length} file${matching.length === 1 ? '' : 's'} added from the home page.`);
+    toast(`${matching.length} file${matching.length === 1 ? '' : 's'} added from the home page.`, 'success');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -191,7 +197,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     setFiles((prev) => {
       const room = batchLimit - prev.length;
       if (incoming.length > room) {
-        setToast(`Your plan allows ${batchLimit} files per batch. Upgrade for larger batches.`);
+        toast(`Your plan allows ${batchLimit} files per batch. Upgrade for larger batches.`, 'error');
       }
       const inRoom = incoming.slice(0, Math.max(0, room));
       const accepted = inRoom.filter((f) => {
@@ -207,7 +213,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         });
         const shown = rejected.slice(0, 3).map((f) => `"${f.name}"`).join(', ');
         const more = rejected.length > 3 ? ` and ${rejected.length - 3} more` : '';
-        setToast(`${shown}${more} — this file type is not supported here. Only ${from.label} files can be added.`);
+        toast(`${shown}${more} — this file type is not supported here. Only ${from.label} files can be added.`, 'error');
       }
       const mapped: ToolFile[] = accepted.map((f, i) => ({
         id: `${Date.now()}-${i}-${f.name}`, file: f, name: f.name, size: f.size,
@@ -425,7 +431,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     setFiles((fs) => fs.filter((f) => f.status !== 'done'));
     setDoneCount(0);
     if (files.length === done.length) clearHandoff();
-    setToast('Converted files deleted.');
+    toast('Converted files deleted.', 'success');
   };
 
   const openPreview = (tf: ToolFile) => {
@@ -488,7 +494,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       }
       window.open(`/editor?upload=${encodeURIComponent(uploadId)}`, '_blank');
     } catch (e: any) {
-      setToast(friendlyErrorMessage(e, 'Could not open the image editor — please try again.'));
+      toast(friendlyErrorMessage(e, 'Could not open the image editor — please try again.'), 'error');
     }
   };
 
@@ -496,7 +502,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     const preset = (PRESETS[from.category] || PRESETS['Images'] || []).find((p) => p.label === label);
     if (!preset) return;
     setFiles((fs) => fs.map((f) => ({ ...f, ...preset.apply(f) })));
-    setToast(`Preset “${label}” applied to all files.`);
+    toast(`Preset “${label}” applied to all files.`, 'success');
   };
 
   const convertOne = async (tf: ToolFile, batchId: string, batchIndex = 0, batchTotal = 1): Promise<boolean> => {
@@ -697,7 +703,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     // An invalid rename pattern would give every file the same output
     // name — stop with a friendly line instead of converting wrongly.
     const patternErr = validatePattern(ready[0]?.renamePattern ?? '', ready.length);
-    if (patternErr) { setToast(patternErr); return; }
+    if (patternErr) { toast(patternErr, 'error'); return; }
     if (ready.length > remaining) { setLimitHit(true); return; }
     setRunning(true);
     setDoneCount(0);
@@ -712,7 +718,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     setRunning(false);
     const done = results.filter(Boolean).length;
     if (done > 0) {
-      setToast(`Conversion complete — ${done} file${done === 1 ? '' : 's'} ready to download.`);
+      toast(`Conversion complete — ${done} file${done === 1 ? '' : 's'} ready to download.`, 'success');
       if (!sessionStorage.getItem('qic-success-toast')) {
         sessionStorage.setItem('qic-success-toast', '1');
       }
@@ -740,7 +746,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       if (!res.ok) {
         let msg = 'Could not create the ZIP. Download files one by one.';
         try { const d = await res.json(); if (d?.error?.message) msg = d.error.message; } catch { /* keep default */ }
-        setToast(msg);
+        toast(msg, 'error');
         return;
       }
       const blob = await res.blob();
@@ -752,17 +758,17 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e: any) { setToast(friendlyErrorMessage(e, 'Could not create the ZIP. Download files one by one.')); }
+    } catch (e: any) { toast(friendlyErrorMessage(e, 'Could not create the ZIP. Download files one by one.'), 'error'); }
   };
 
   const trySample = async () => {
     try {
       const res = await fetch(`/api/v1/samples/${from.slug}`, { credentials: 'include' });
-      if (!res.ok) { setToast('No sample file is available for this format yet.'); return; }
+      if (!res.ok) { toast('No sample file is available for this format yet.', 'error'); return; }
       const blob = await res.blob();
       const file = new File([blob], `sample.${from.extensions[0]}`, { type: blob.type });
       addFiles([file]);
-    } catch { setToast('Could not load the sample file.'); }
+    } catch { toast('Could not load the sample file.', 'error'); }
   };
 
   const doneFiles = files.filter((f) => f.status === 'done').length;
@@ -897,7 +903,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
   // to Converted Files newest-first. If the original upload is gone
   // (no local file, no upload id), say so plainly instead of faking it.
   const reconvertFile = (f: ToolFile) => {
-    if (!f.file && !f.uploadId) { setToast('This file is no longer available — please upload it again.'); return; }
+    if (!f.file && !f.uploadId) { toast('This file is no longer available — please upload it again.', 'error'); return; }
     if (f.status === 'uploading' || f.status === 'converting' || f.status === 'waiting') return;
     delete abortRef.current[f.id];
     setDoneCount((c) => Math.max(0, c - 1));
@@ -925,7 +931,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
     setFiles((fs) => fs.filter((f) => f.status === 'done'));
     setRunning(false);
     if (!hadDone) clearHandoff();
-    setToast('Uploaded files removed.');
+    toast('Uploaded files removed.', 'success');
   };
 
   // "Why convert to {To}?" — bullets from the catalog where available
@@ -1126,7 +1132,7 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
             onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
-          <span>Files auto-delete after 24 hours</span>
+          <span><RetentionText /></span>
           {files.length === 0 && <Button variant="secondary" onClick={trySample}>Try with a sample file</Button>}
         </div>
         {/* Converter bar — "Change converter" (From / static arrow /
@@ -1344,7 +1350,6 @@ export function ConverterTool({ from, to, catalog, usage, disabledPair }: { from
         drop zone at the top of the tool card. */}
     <div className="mt-8"><AdFrame slot="pair_sidebar" /></div>
     <MobileAnchorAd show={doneFiles > 0} />
-    {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     {previewFile && (
       <Modal open={!!previewFile} onClose={closePreview} title={previewFile.name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

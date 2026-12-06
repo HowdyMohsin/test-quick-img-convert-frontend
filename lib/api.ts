@@ -235,6 +235,16 @@ export function notifyMeChanged() {
   try { window.dispatchEvent(new Event(ME_REFRESH_EVENT)); } catch { /* ignore */ }
 }
 
+// Hero pair pick (owner order 2026-12-06, item 7): picking a format in
+// the hero's format picker sets the home converter's Convert from /
+// Convert to — it does NOT navigate to a pair page. CloudHero dispatches
+// this window event with {from, to}; HeroPicker listens and applies it.
+export const HERO_PAIR_EVENT = 'qic:hero-pair';
+export interface HeroPairDetail { from: string; to: string }
+export function dispatchHeroPair(from: string, to: string) {
+  try { window.dispatchEvent(new CustomEvent<HeroPairDetail>(HERO_PAIR_EVENT, { detail: { from, to } })); } catch { /* ignore */ }
+}
+
 // GET /v1/notifications returns {notifications: [...], unread: N}. The
 // unread count in /v1/me and this list come from the same table, so they
 // can only disagree if one of the two fetches failed or went stale —

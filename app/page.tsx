@@ -5,6 +5,7 @@ import { getCatalog } from '@/lib/catalog';
 import { HeroPicker } from '@/components/HeroPicker';
 import { CloudHero } from '@/components/CloudHero';
 import { AllFormats } from '@/components/AllFormats';
+import { RetentionText } from '@/components/RetentionNote';
 import { AdFrame } from '@/components/AdFrame';
 import { Accordion, Card, Container } from '@/components/ui';
 import { Check } from 'lucide-react';
@@ -41,7 +42,10 @@ export default async function HomePage() {
     <Container as="section" className="relative z-10 -mt-20">
       <div><HeroPicker catalog={catalog} showUploadBox /></div>
       <div className="mt-8 grid gap-3 text-center sm:grid-cols-3">
-        {['Files auto-delete after 24 hours', 'Secure HTTPS upload', 'Sign in free to convert'].map((t) => (
+        <div className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink">
+          <Check className="h-4 w-4 shrink-0 text-success" aria-hidden /> <RetentionText />
+        </div>
+        {['Secure HTTPS upload', 'Sign in free to convert'].map((t) => (
           <div key={t} className="flex items-center justify-center gap-2 rounded-card border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink">
             <Check className="h-4 w-4 shrink-0 text-success" aria-hidden /> {t}
           </div>

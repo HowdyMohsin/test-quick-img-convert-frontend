@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useState } from 'react';
-import { Header, AnnouncementBar, useMe } from './Header';
+import { Header, AnnouncementBar, TopBar, useMe } from './Header';
+import { ToastProvider } from './Toast';
 import { Footer } from './Footer';
 import { ConsentBar } from './ConsentBar';
 import { ExitPopup } from './Popups';
@@ -52,15 +53,17 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
   }, []);
   const showExit = (pathname === '/' || pathname === '/pricing') && !NO_CHROME_POPUP.includes(pathname);
   if (maintenanceBlocked) return <MaintenancePage />;
-  return <>
+  return <ToastProvider>
     <AnnouncementBar text={announcement} />
-    {/* Transparent header over the dark hero on the home page only
-        (CloudConvert-style hero, owner order 2026-12-06); every other
-        page keeps the normal sticky header. */}
-    <Header me={me} loaded={loaded} overlay={pathname === '/'} />
+    {/* Top utility bar (Terms / Privacy / Help & Support, owner order
+        2026-12-06 item 3) sits ABOVE the header and scrolls away; the
+        white header below it is sticky (item 4). The header is white on
+        every page now — no transparent overlay over the home hero. */}
+    <TopBar />
+    <Header me={me} loaded={loaded} />
     <main className="min-h-[60vh]">{children}</main>
     <Footer />
     <ConsentBar />
     {showExit && <ExitPopup />}
-  </>;
+  </ToastProvider>;
 }

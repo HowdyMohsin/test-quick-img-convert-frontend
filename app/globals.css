@@ -120,10 +120,56 @@ html { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 /* Hero pair swap (CloudConvert-style hero, owner order 2026-12-06):
-   the ONLY motion in the hero — a quick fade when the format pair
-   auto-cycles. Nothing else in the hero moves. */
-@keyframes qic-hero-swap { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-.animate-hero-swap { animation: qic-hero-swap 0.35s ease-out; }
+   the ONLY motion in the hero — the format pair's icon + text fade out
+   to faint ghostly outlines, then fade back in with the new pair
+   (CloudConvert observation 2026-12-06 21:46, 23 samples: ~2s per pair,
+   ~0.5s fade inside the cycle, no slide, no sideways motion, no size
+   change, circular arrow completely still). The fade is driven by an
+   inline opacity transition on the pair content in CloudHero (a
+   `fading` state), not by a keyframe — so there is no remount and the
+   boxes never move. Nothing else in the hero moves. */
+/* Site-wide toast (owner order 2026-12-06): toasts slide in from the
+   right edge into the top-right stack, then auto-dismiss. Newest on
+   top; older toasts shift down (the stack is a flex column, newest
+   first). */
+@keyframes qic-toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+.animate-toast-in { animation: qic-toast-in 0.28s ease-out; }
+/* Thin scrollbar for the format picker (owner order 2026-12-06): a
+   slim 6px track/thumb with NO arrow buttons. The site-wide rules
+   above already hide ::-webkit-scrollbar-button, but headed Chromium
+   still drew arrow buttons on the picker scroll areas — so the picker
+   gets this scoped class with its own explicit button hiding (zero
+   size + transparent) on every button sub-pseudo. Firefox gets the
+   thin equivalent (it has no arrow buttons at all). */
+.thin-scroll { scrollbar-width: thin; scrollbar-color: #A5B4FC #EEF2FF; }
+.thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.thin-scroll::-webkit-scrollbar-track { background: #EEF2FF; border-radius: 3px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: #A5B4FC; border-radius: 3px; }
+.thin-scroll::-webkit-scrollbar-thumb:hover { background: #1E3A8A; }
+.thin-scroll::-webkit-scrollbar-button,
+.thin-scroll::-webkit-scrollbar-button:vertical,
+.thin-scroll::-webkit-scrollbar-button:horizontal,
+.thin-scroll::-webkit-scrollbar-button:vertical:start:decrement,
+.thin-scroll::-webkit-scrollbar-button:vertical:end:increment,
+.thin-scroll::-webkit-scrollbar-button:vertical:decrement,
+.thin-scroll::-webkit-scrollbar-button:vertical:increment,
+.thin-scroll::-webkit-scrollbar-button:single-button,
+.thin-scroll::-webkit-scrollbar-button:double-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+.thin-scroll::-webkit-scrollbar-corner { background: transparent; }
+@media (prefers-color-scheme: dark) {
+  .thin-scroll { scrollbar-color: #93C5FD #1E293B; }
+  .thin-scroll::-webkit-scrollbar-track { background: #1E293B; }
+  .thin-scroll::-webkit-scrollbar-thumb { background: #93C5FD; }
+  .thin-scroll::-webkit-scrollbar-thumb:hover { background: #BFDBFE; }
+}
 /* Indeterminate progress bar (queued/waiting jobs): a segment slides
    across the track instead of a fake percentage. */
 @keyframes qic-progress-slide { 0% { left: -40%; } 100% { left: 100%; } }
