@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
       <h2 className="text-lg font-bold text-ink">5. Advertising partners and consent</h2>
       <p>We show ads from Google AdSense and Adsterra to anonymous and free-plan users. These partners may use cookies and device information to serve ads. In the EEA, UK, and Switzerland, ads load only after you give consent through our consent message; otherwise non-personalized ads are served. You can change your choice at any time by clearing the consent cookie. See our ads.txt file for the list of authorized sellers.</p>
       <h2 className="text-lg font-bold text-ink">6. Payment processors</h2>
-      <p>Payments are processed by the provider you choose (for example Paddle, Lemon Squeezy, or your bank / mobile wallet for manual payments). We store payment references, amounts, and receipts for accounting, but we never see or store your card details. Manual payment proofs are stored outside the public web path.</p>
+      <p>Payments are processed by the provider you choose (for example Stripe, Paddle, or Lemon Squeezy). We store payment references, amounts, and receipts for accounting, but we never see or store your card details.</p>
       <h2 className="text-lg font-bold text-ink">7. Data export and deletion</h2>
       <p>You can export your profile, conversion history, and payments as JSON from your account settings, and you can delete your account there too. Payment records are kept in anonymized form for accounting after deletion.</p>
       <h2 className="text-lg font-bold text-ink">8. Children</h2>

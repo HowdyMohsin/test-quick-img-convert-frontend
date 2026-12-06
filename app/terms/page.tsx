@@ -14,7 +14,7 @@ export default function TermsPage() {
       <h2 className="text-lg font-bold text-ink">3. Accounts</h2>
       <p>You are responsible for keeping your password secret. We may suspend or ban accounts that abuse the service, attempt to bypass limits, or upload unlawful content, with a reason shown to the account holder.</p>
       <h2 className="text-lg font-bold text-ink">4. Paid plans and refunds</h2>
-      <p>Paid plans are billed per the interval you choose. Subscriptions renew until cancelled; cancelling keeps the plan until the end of the current period. Manual payments are approved within 24 hours. Refund requests are reviewed case by case — contact support with your receipt number.</p>
+      <p>Paid plans are billed per the interval you choose. Subscriptions renew until cancelled; cancelling keeps the plan until the end of the current period. Paid plans activate instantly on successful payment. Refund requests are reviewed case by case — contact support with your receipt number.</p>
       <h2 className="text-lg font-bold text-ink">5. Fair use and limits</h2>
       <p>File size, batch, and daily limits are enforced per plan. We may rate-limit abusive traffic. Conversions are counted when a job is accepted and refunded automatically if the job fails before starting.</p>
       <h2 className="text-lg font-bold text-ink">6. Availability and liability</h2>

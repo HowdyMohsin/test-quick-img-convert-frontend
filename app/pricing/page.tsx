@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { apiFetch, fetchMe, type MeResponse } from '@/lib/api';
 import { brand } from '@/lib/brand';
-import { Button, Card, Container, CopyField, Input, Modal, Segmented, Toast, Accordion, Badge } from '@/components/ui';
+import { Button, Card, Container, Input, Modal, Segmented, Toast, Accordion, Badge } from '@/components/ui';
 import { Check } from 'lucide-react';
 import { Suspense } from 'react';
 
@@ -52,22 +52,6 @@ function PricingInner() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [picker, setPicker] = useState<Plan | null>(null);
   const [providerKey, setProviderKey] = useState('');
-  const [manual, setManual] = useState<any>(null);
-  const [reference, setReference] = useState('');
-  const [note, setNote] = useState('');
-  // Optional proof-of-payment file for manual submit (backend `proof`
-  // field: JPG/PNG/PDF up to 5 MB). Kept in state so it can go into the
-  // FormData body — the file input itself is uncontrolled.
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const onProofFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0] || null;
-    e.target.value = '';
-    if (!f) { setProofFile(null); return; }
-    if (!/\.(jpe?g|png|pdf)$/i.test(f.name)) { setToast('Proof must be a JPG, PNG or PDF file.'); return; }
-    if (f.size > 5 * 1024 * 1024) { setToast('Proof must be 5 MB or smaller.'); return; }
-    setProofFile(f);
-  };
-  const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -155,37 +139,10 @@ function PricingInner() {
         const url = provider.payment_url || provider.url;
         if (!url) { setToast("This payment link isn't configured yet."); return; }
         window.open(url, '_blank', 'noopener');
-        setManual({ provider, link: true });
-      } else {
-        const res = await apiFetch<any>('/v1/payments/checkout', { method: 'POST', body: { plan: picker.id, interval, provider: providerKey, coupon: couponInfo?.code } });
-        setManual({ provider, instructions: res.instructions || res });
+        setPicker(null);
+        setToast('The payment page opened in a new tab.');
       }
     } catch (e: any) { setToast(e?.message || 'Checkout could not be started.'); }
-  };
-
-  const submitManual = async () => {
-    if (!reference.trim()) { setToast('A payment reference is required.'); return; }
-    try {
-      // FE-1: POST /v1/payments/manual/submit declares Form(...) fields,
-      // so a JSON body gets a 422. Send FormData (apiFetch leaves a
-      // FormData body alone and lets the browser set the multipart
-      // boundary), including the optional `proof` file when attached.
-      const fd = new FormData();
-      fd.append('plan', picker!.id);
-      fd.append('interval', interval);
-      fd.append('provider', providerKey);
-      fd.append('reference', reference.trim());
-      if (note.trim()) fd.append('note', note.trim());
-      if (couponInfo?.code) fd.append('coupon', couponInfo.code);
-      if (proofFile) fd.append('proof', proofFile);
-      await apiFetch('/v1/payments/manual/submit', { method: 'POST', body: fd });
-      setPending(true);
-      setManual(null);
-      setPicker(null);
-      setProofFile(null);
-      setReference('');
-      setNote('');
-    } catch (e: any) { setToast(e?.message || 'Could not submit the payment reference.'); }
   };
 
   const planCards = plans.length ? plans : [
@@ -205,13 +162,6 @@ function PricingInner() {
         ]} />
       </div>
     </div>
-
-    {pending && (
-      <div className="mx-auto mt-6 max-w-3xl rounded-card border border-success/40 bg-green-50 dark:bg-green-950 p-4 text-sm">
-        <p className="font-bold text-ink">Payment submitted — pending approval</p>
-        <p className="mt-1 text-muted">Your payment request is pending. Approval usually takes up to 24 hours. You can track it in your account under Plan and billing.</p>
-      </div>
-    )}
 
     <div className="mt-8 grid gap-4 md:grid-cols-3">
       {loading ? <p className="text-muted">Loading plans…</p> : planCards.map((p) => {
@@ -252,61 +202,36 @@ function PricingInner() {
     </div>
     {couponInfo && <p className="mt-2 text-center text-sm font-semibold text-success">Coupon {couponInfo.code} applied — {couponInfo.type === 'percent' ? `${couponInfo.value}% off` : `$${couponInfo.value / 100} off`} the first payment.</p>}
 
-    <p className="mt-6 text-center text-sm text-muted">Manual payments (JazzCash, EasyPaisa, bank, USDT) are approved within 24 hours. Automatic providers activate instantly.</p>
+    <p className="mt-6 text-center text-sm text-muted">Payments through Stripe, Paddle and Lemon Squeezy activate instantly.</p>
 
     <section className="mt-12">
       <h2 className="text-2xl font-extrabold text-ink">Pricing FAQ</h2>
       <div className="mt-4"><Accordion items={[
         { q: 'Can I cancel my subscription?', a: 'Yes. Cancel anytime from your account under Plan and billing. You keep the paid plan until the end of the current period, then move to the free plan.' },
         { q: 'How do refunds work?', a: 'If a payment was made in error, contact support with your receipt number. Refunds are reviewed case by case and issued through the original payment method where possible.' },
-        { q: 'How long does manual payment approval take?', a: 'Manual payments (JazzCash, EasyPaisa, bank transfer, USDT) are reviewed by the team, usually within 24 hours. You will be notified in the app and by email when your plan is activated.' },
-        { q: 'Which wallets and payment methods do you accept?', a: 'JazzCash, EasyPaisa, local bank transfer, USDT (TRC20), and Payoneer, plus automatic card checkout through Paddle and Lemon Squeezy where available.' },
+        { q: 'How long does payment activation take?', a: 'Payments through Stripe, Paddle and Lemon Squeezy activate instantly once the payment completes. You will be notified in the app and by email when your plan is activated.' },
+        { q: 'Which payment methods do you accept?', a: 'Card checkout through Stripe, Paddle and Lemon Squeezy where available, plus Payoneer.' },
       ]} /></div>
     </section>
 
-    <Modal open={!!picker && !manual} onClose={() => setPicker(null)} title={`Choose how to pay — ${picker?.name}`}>
+    <Modal open={!!picker} onClose={() => setPicker(null)} title={`Choose how to pay — ${picker?.name}`}>
       <p className="text-sm text-muted">Plan: <strong className="text-ink">{picker?.name}</strong> · {interval} · <strong className="text-ink">${picker ? price(picker) : 0}</strong></p>
       {providers.length === 0 && <p className="mt-4 text-sm text-muted">Payment providers are being configured. Please check back shortly or contact support.</p>}
       <div className="mt-4 space-y-2" role="radiogroup" aria-label="Payment provider">
         {providers.map((p) => (
           <label key={p.key} className={`flex cursor-pointer items-center gap-3 rounded-card border p-3 ${providerKey === p.key ? 'border-primary ring-2 ring-primary/30' : 'border-line'}`}>
-            <input type="radio" name="provider" checked={providerKey === p.key} onChange={() => setProviderKey(p.key)} className="h-5 w-5 accent-[#4F46E5]" />
+            <input type="radio" name="provider" checked={providerKey === p.key} onChange={() => setProviderKey(p.key)} className="h-5 w-5 accent-[#1E3A8A]" />
             <span className="flex-1">
               <span className="block text-sm font-bold text-ink">{p.label}</span>
-              <span className="block text-xs text-muted">{p.flow === 'auto' ? 'Instant activation' : p.flow === 'link' ? 'Opens payment link in a new tab' : 'Approval within 24 hours'}</span>
+              <span className="block text-xs text-muted">{p.flow === 'auto' ? 'Instant activation' : p.flow === 'link' ? 'Opens payment link in a new tab' : 'Instant activation'}</span>
             </span>
-            <Badge tone={p.flow === 'auto' ? 'success' : 'soft'}>{p.flow === 'auto' ? 'Instant' : 'Manual'}</Badge>
+            <Badge tone={p.flow === 'auto' ? 'success' : 'soft'}>{p.flow === 'auto' ? 'Instant' : 'External'}</Badge>
           </label>
         ))}
       </div>
       <div className="mt-5 flex gap-2">
         <Button disabled={!providerKey} onClick={confirmProvider}>Continue</Button>
         <Button variant="secondary" onClick={() => setPicker(null)}>Cancel</Button>
-      </div>
-    </Modal>
-
-    <Modal open={!!manual} onClose={() => { setManual(null); setProofFile(null); }} title="Complete your manual payment">
-      {manual?.instructions && (
-        <div className="space-y-3 text-sm">
-          <p className="text-muted">Pay <strong className="text-ink">{manual.instructions.display_amount || `$${picker ? price(picker) : 0}`}</strong> using the details below, then submit your reference.</p>
-          {(manual.instructions.fields || []).map((f: any) => <CopyField key={f.label} label={f.label} value={f.value} />)}
-          {manual.instructions.account && <CopyField label="Account" value={manual.instructions.account} />}
-          {manual.instructions.address && <CopyField label="Address" value={manual.instructions.address} />}
-          {manual.instructions.text && <p className="whitespace-pre-wrap text-muted">{manual.instructions.text}</p>}
-        </div>
-      )}
-      {manual?.link && <p className="text-sm text-muted">The payment page opened in a new tab. After paying, submit your transaction reference below.</p>}
-      <div className="mt-4 space-y-3">
-        <Input label="Payment reference" placeholder="Transaction ID or reference" value={reference} onChange={(e) => setReference(e.target.value)} />
-        <Input label="Note (optional)" placeholder="Anything we should know" value={note} onChange={(e) => setNote(e.target.value)} />
-        <label className="block text-sm font-semibold text-ink">Proof of payment (optional, JPG/PNG/PDF, up to 5 MB)
-          <input type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={onProofFile} className="mt-1 block w-full text-sm" />
-          {proofFile && <span className="mt-1 block text-xs font-normal text-muted">{proofFile.name}</span>}
-        </label>
-      </div>
-      <div className="mt-5 flex gap-2">
-        <Button onClick={submitManual}>Submit payment</Button>
-        <Button variant="secondary" onClick={() => { setManual(null); setProofFile(null); }}>Cancel</Button>
       </div>
     </Modal>
     {toast && <Toast message={toast} onClose={() => setToast(null)} />}

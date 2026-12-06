@@ -483,7 +483,6 @@ function AccountInner() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [payments, setPayments] = useState<any[]>([]);
   const [paymentsError, setPaymentsError] = useState(false);
-  const [pendingReqs, setPendingReqs] = useState<any[]>([]);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deletePw, setDeletePw] = useState('');
@@ -644,9 +643,7 @@ function AccountInner() {
     }).catch(() => { setSessionsError(true); setSessionsLoaded(true); });
     fetch('/api/v1/payments/history', { credentials: 'include' }).then((r) => r.ok ? r.json() : null).then((d) => {
       if (d) {
-        const reqs = toArray(d.requests);
         setPayments(toArray(Array.isArray(d) ? d : d.payments));
-        setPendingReqs(reqs.filter((x: any) => x && typeof x === 'object' && x.status === 'pending'));
       } else setPaymentsError(true);
     }).catch(() => setPaymentsError(true));
     fetchAvatars().then((list) => {
@@ -826,8 +823,8 @@ function AccountInner() {
     } catch (e: any) { setToast(e?.message || 'Could not delete the account.'); }
   };
   // FE-2: POST /v1/payments/subscription/cancel with body {} — the old
-  // /v1/payments/cancel cancels a manual PAYMENT REQUEST (and needs a
-  // request_id), never a subscription. Success returns
+  // payment-request cancel endpoint was removed 2026-12-06 and never
+  // cancelled a subscription. Success returns
   // {cancelled, cancel_at_period_end, plan, current_period_end, status};
   // 400 no_active_subscription means there is nothing to cancel.
   const cancelSubscription = async () => {
@@ -1356,14 +1353,14 @@ function AccountInner() {
             </div>
             {paymentsError ? (
               <p className="mt-2 text-sm text-muted">Could not load your payment history — check your connection and try again.</p>
-            ) : payments.length === 0 && pendingReqs.length === 0 ? (
+            ) : payments.length === 0 ? (
               <p className="mt-2 text-sm text-muted">No payments yet.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[420px] text-left text-sm">
                   <thead><tr className="border-b border-line text-muted"><th className="py-2">Date</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead>
                   <tbody>
-                    {[...payments, ...pendingReqs].slice(0, 20).map((p: any, i: number) => (
+                    {payments.slice(0, 20).map((p: any, i: number) => (
                       <tr key={p.id || i} className="border-b border-line">
                         <td className="py-2.5 text-muted">{fmtDate(p.created_at)}</td>
                         <td className="font-semibold text-ink">{PLAN_LABELS[String(p.plan_id || p.plan || '').toLowerCase()] || textOf(p.plan_id || p.plan)}</td>
@@ -1375,19 +1372,6 @@ function AccountInner() {
                 </table>
               </div>
             )}
-            {pendingReqs.length > 0 && (
-              <div className="mt-4">
-                <h4 className="font-bold text-ink">Pending payments</h4>
-                <ul className="mt-2 space-y-2 text-sm">
-                  {pendingReqs.map((r: any) => (
-                    <li key={r.id} className="flex items-center justify-between gap-2">
-                      <span className="text-muted">{r.provider_key} · {r.reference} · {r.display_amount || ''}</span>
-                      <Button variant="secondary" onClick={async () => { try { await apiFetch('/v1/payments/cancel', { method: 'POST', body: { request_id: r.id } }); setPendingReqs((x) => x.filter((y) => y.id !== r.id)); } catch { setToast('Could not cancel.'); } }}>Cancel</Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </Card>
           <Card className="acct-card p-6 lg:col-span-2">
             <div className="flex items-center gap-2.5">
@@ -1395,7 +1379,7 @@ function AccountInner() {
               <h3 className="font-bold text-ink">Payment Methods</h3>
             </div>
             <p className="mt-1 text-sm text-muted">
-              We do not store cards. Payments are manual — JazzCash, EasyPaisa, local bank transfer or USDT — plus Paddle and Lemon Squeezy at checkout. Your payment requests and their status are listed above.
+              We do not store cards. Payments go through Stripe, Paddle or Lemon Squeezy at checkout, plus Payoneer. Your payment history is listed above.
             </p>
             <Link href="/pricing" className="mt-3 inline-flex items-center gap-1.5 rounded-card bg-soft px-4 py-2 text-sm font-semibold text-ink">Manage Payment Methods <ArrowRight className="h-4 w-4" aria-hidden /></Link>
           </Card>
@@ -1826,7 +1810,7 @@ function AccountInner() {
               <Accordion items={[
                 { q: 'How many conversions do I get per day?', a: `Your daily limit depends on your plan: Free gives 25 conversions per day, Basic gives 100, and Pro gives 2000. Your usage resets every day — the header and your account page show how many you have used today.` },
                 { q: 'How long are my files kept?', a: 'Converted files can be downloaded for 24 hours after conversion. After that the download link expires, but the conversion stays in your history while the retention period lasts.' },
-                { q: 'How do I upgrade my plan?', a: 'Open Plan & Billing from your account page and choose Upgrade Plan, or visit the Pricing page. Payments are manual (JazzCash, EasyPaisa, bank transfer or USDT) or via Paddle / Lemon Squeezy — we do not store cards.' },
+                { q: 'How do I upgrade my plan?', a: 'Open Plan & Billing from your account page and choose Upgrade Plan, or visit the Pricing page. Payments go through Stripe, Paddle or Lemon Squeezy — we do not store cards.' },
                 { q: 'I forgot my password. What do I do?', a: 'Use Forgot password on the sign-in page, or Change Password under the Security tab here. We send a verification code to your email first, and only then can a new password be set.' },
                 { q: 'How do I turn on two-factor authentication?', a: 'Open the Security tab, choose Enable 2FA, scan the code with your authenticator app and enter the 6-digit code. Save the recovery codes file — each code works once if you lose your authenticator.' },
               ]} />
