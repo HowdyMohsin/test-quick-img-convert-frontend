@@ -523,6 +523,13 @@ function AccountInner() {
   const [twoFaSetup, setTwoFaSetup] = useState<{ otpauth_url?: string; qr_data_url?: string; qr_url?: string; secret?: string } | null>(null);
   const [twoFaCode, setTwoFaCode] = useState('');
   const [twoFaBusy, setTwoFaBusy] = useState(false);
+  // FE-4: disabling 2FA needs proof — the current 6-digit TOTP code OR
+  // the account password (backend TwoFactorDisableBody {code, password}).
+  // Collected in a confirm modal that opens only when the user clicks
+  // "Disable 2FA"; nothing is sent until they confirm with one of them.
+  const [disableTwoFaOpen, setDisableTwoFaOpen] = useState(false);
+  const [disableTwoFaCode, setDisableTwoFaCode] = useState('');
+  const [disableTwoFaPw, setDisableTwoFaPw] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [copiedRecovery, setCopiedRecovery] = useState(false);
   const [twoFaError, setTwoFaError] = useState('');
@@ -576,27 +583,46 @@ function AccountInner() {
     setHistoryPageLoading(false);
   };
   // Overview + Usage Stats need a wider window than one conversions page.
-  const loadHistoryStats = async () => {
+  // FE-6: pass days= for the selected range, or the backend defaults to
+  // the retention window (~7 days) and "Last 30 Days" counts are capped
+  // at ~7 days of conversions. 30 for Last 30 Days, 7 for Last 7 Days,
+  // 1 for Today. The Usage Stats tab always wants the full 30-day
+  // window for its 14-day chart, so it fetches days=30 explicitly.
+  const statsDaysRef = useRef<number | null>(null);
+  const rangeDays = () => (usageRange === 'today' ? 1 : usageRange === '7' ? 7 : 30);
+  const loadHistoryStats = async (days?: number) => {
+    const d = days ?? rangeDays();
     try {
-      const res = await fetch('/api/v1/history?page=1&page_size=100', { credentials: 'include' });
+      const res = await fetch(`/api/v1/history?page=1&page_size=100&days=${d}`, { credentials: 'include' });
       if (!res.ok) throw new Error('history failed');
-      const d = await res.json();
-      const rows = toArray(Array.isArray(d) ? d : (d.jobs ?? d.history))
+      const d2 = await res.json();
+      const rows = toArray(Array.isArray(d2) ? d2 : (d2.jobs ?? d2.history))
         .map(normalizeHistory).filter((r): r is HistoryRow => r !== null)
         .sort((a, b) => b.createdMs - a.createdMs);
       setHistory(rows);
-      setHistoryTotal(typeof d?.total === 'number' ? d.total : rows.length);
+      setHistoryTotal(typeof d2?.total === 'number' ? d2.total : rows.length);
       setHistoryPages(1);
       setHistoryError(false);
+      statsDaysRef.current = d;
     } catch { setHistoryError(true); }
     setHistoryLoaded(true);
   };
   useEffect(() => {
     if (!me) return;
     if (tab === 'conversions') void loadHistoryPage(historyPage, rangeFilter);
+    else if (tab === 'usage' && statsDaysRef.current !== 30) void loadHistoryStats(30);
     else if (!historyLoaded) void loadHistoryStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, tab]);
+  // The Overview range selector changes the stats window — re-fetch
+  // when it changes (or when returning to Overview with a different
+  // range than the last stats fetch), so the donut is never served
+  // from a stale window.
+  useEffect(() => {
+    if (!me || tab !== 'overview' || !historyLoaded) return;
+    if (statsDaysRef.current !== rangeDays()) void loadHistoryStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usageRange, tab]);
   useEffect(() => {
     if (!me || tab !== 'conversions') return;
     void loadHistoryPage(1, rangeFilter);
@@ -799,9 +825,22 @@ function AccountInner() {
       router.push('/');
     } catch (e: any) { setToast(e?.message || 'Could not delete the account.'); }
   };
+  // FE-2: POST /v1/payments/subscription/cancel with body {} — the old
+  // /v1/payments/cancel cancels a manual PAYMENT REQUEST (and needs a
+  // request_id), never a subscription. Success returns
+  // {cancelled, cancel_at_period_end, plan, current_period_end, status};
+  // 400 no_active_subscription means there is nothing to cancel.
   const cancelSubscription = async () => {
-    try { await apiFetch('/v1/payments/cancel', { method: 'POST', body: {} }); setCancelConfirm(false); setToast('Subscription will end at the current period end.'); load(); }
-    catch (e: any) { setToast(e?.message || 'Could not cancel the subscription.'); }
+    try {
+      const res: any = await apiFetch('/v1/payments/subscription/cancel', { method: 'POST', body: {} });
+      setCancelConfirm(false);
+      const end = res?.current_period_end;
+      setToast(end ? `Your subscription will end on ${fmtDate(end)}.` : 'Your subscription will end at the current period end.');
+      load();
+    } catch (e: any) {
+      if (e?.code === 'no_active_subscription') setToast("You don't have an active subscription to cancel.");
+      else setToast(e?.message || 'Could not cancel the subscription.');
+    }
   };
   const signOut = async () => {
     if (signingOut) return;
@@ -838,10 +877,17 @@ function AccountInner() {
     setTwoFaBusy(false);
   };
   const disableTwoFa = async () => {
+    const code = disableTwoFaCode.trim();
+    const password = disableTwoFaPw;
+    if (!/^\d{6}$/.test(code) && !password) { setTwoFaError('Enter the 6-digit code from your authenticator app or your account password.'); return; }
     setTwoFaBusy(true); setTwoFaError('');
     try {
-      await apiFetch('/v1/auth/2fa/disable', { method: 'POST', body: {} });
-      setTwoFaEnabled(false); setRecoveryCodes(null); setToast('Two-factor authentication disabled.');
+      // The backend checks code first, then password — send the code
+      // when a valid 6-digit one was entered, otherwise the password.
+      await apiFetch('/v1/auth/2fa/disable', { method: 'POST', body: /^\d{6}$/.test(code) ? { code } : { password } });
+      setTwoFaEnabled(false); setRecoveryCodes(null);
+      setDisableTwoFaOpen(false); setDisableTwoFaCode(''); setDisableTwoFaPw('');
+      setToast('Two-factor authentication disabled.');
     } catch (e: any) { setTwoFaError(e?.message || 'Could not disable two-factor authentication.'); }
     setTwoFaBusy(false);
   };
@@ -1127,7 +1173,7 @@ function AccountInner() {
               <div className="mt-4">
                 <Donut pct={usagePct} size={180} gradient centerTop={`${clampPct(usagePct)}%`}
                   centerTopClass="text-2xl font-extrabold"
-                  centerBottom={usageRange === 'today' ? 'of daily limit' : `of ${usageWindow.limit} total`}
+                  centerBottom="of daily limit"
                   legend={[
                     { label: 'Used', value: pluralConv(usageWindow.used), dot: '#3b82f6' },
                     { label: 'Remaining', value: pluralConv(Math.max(0, usageWindow.limit - usageWindow.used)), dot: '#64748b' },
@@ -1336,7 +1382,7 @@ function AccountInner() {
                   {pendingReqs.map((r: any) => (
                     <li key={r.id} className="flex items-center justify-between gap-2">
                       <span className="text-muted">{r.provider_key} · {r.reference} · {r.display_amount || ''}</span>
-                      <Button variant="secondary" onClick={async () => { try { await apiFetch('/v1/payments/cancel', { method: 'POST', body: { id: r.id } }); setPendingReqs((x) => x.filter((y) => y.id !== r.id)); } catch { setToast('Could not cancel.'); } }}>Cancel</Button>
+                      <Button variant="secondary" onClick={async () => { try { await apiFetch('/v1/payments/cancel', { method: 'POST', body: { request_id: r.id } }); setPendingReqs((x) => x.filter((y) => y.id !== r.id)); } catch { setToast('Could not cancel.'); } }}>Cancel</Button>
                     </li>
                   ))}
                 </ul>
@@ -1367,7 +1413,7 @@ function AccountInner() {
           </div>
           {historyError ? (
             <Card className="p-6"><p className="text-sm text-muted">Could not load your usage — check your connection and try again.</p>
-              <Button variant="secondary" className="mt-3" onClick={() => void loadHistoryStats()}>Retry</Button></Card>
+              <Button variant="secondary" className="mt-3" onClick={() => void loadHistoryStats(30)}>Retry</Button></Card>
           ) : (
             <>
               <div className="grid gap-4 lg:grid-cols-3">
@@ -1565,7 +1611,7 @@ function AccountInner() {
               )}
               {twoFaAvailable && twoFaEnabled && (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={disableTwoFa} loading={twoFaBusy}>Disable 2FA</Button>
+                  <Button variant="secondary" onClick={() => { setTwoFaError(''); setDisableTwoFaOpen(true); }} loading={twoFaBusy}>Disable 2FA</Button>
                   <Button variant="secondary" onClick={regenerateRecoveryCodes} loading={twoFaBusy}>Regenerate recovery codes</Button>
                 </div>
               )}
@@ -1801,6 +1847,21 @@ function AccountInner() {
     <Modal open={cancelConfirm} onClose={() => setCancelConfirm(false)} title="Cancel subscription?">
       <p className="text-sm text-muted">Your plan stays active until the end of the current period, then you move to the free plan.</p>
       <div className="mt-5 flex gap-2"><Button variant="danger" onClick={cancelSubscription}>Cancel at period end</Button><Button variant="secondary" onClick={() => setCancelConfirm(false)}>Keep my plan</Button></div>
+    </Modal>
+    {/* Disable 2FA confirm: the backend requires the current TOTP code
+        OR the account password — either one proves it is really you. */}
+    <Modal open={disableTwoFaOpen} onClose={() => { if (!twoFaBusy) { setDisableTwoFaOpen(false); setTwoFaError(''); } }} title="Disable two-factor authentication?">
+      <p className="text-sm text-muted">Enter the current 6-digit code from your authenticator app or your account password to confirm.</p>
+      <div className="mt-4 space-y-3">
+        <Input label="6-digit code" inputMode="numeric" value={disableTwoFaCode} maxLength={6}
+          onChange={(e) => setDisableTwoFaCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+        <PasswordField label="Account password" id="disable-2fa-password" value={disableTwoFaPw} onChange={(e) => setDisableTwoFaPw(e.target.value)} />
+      </div>
+      {twoFaError && <p className="mt-3 text-sm font-semibold text-danger">{twoFaError}</p>}
+      <div className="mt-5 flex gap-2">
+        <Button variant="danger" onClick={disableTwoFa} loading={twoFaBusy}>Disable 2FA</Button>
+        <Button variant="secondary" onClick={() => { setDisableTwoFaOpen(false); setTwoFaError(''); }}>Cancel</Button>
+      </div>
     </Modal>
     <Modal open={deleteConfirm} onClose={() => setDeleteConfirm(false)} title="Delete your account?">
       <p className="text-sm text-muted">This cannot be undone. Your subscription is cancelled, your files are removed, and your personal data is anonymized.</p>
